@@ -1,0 +1,32 @@
+# 开源许可协议 (License)
+
+本项目采用 **CC BY-NC-SA 4.0 (知识共享 署名-非商业性使用-相同方式共享 4.0 国际)** 许可协议。
+
+**Copyright (c) 2026 粽子同学 (Zongzi)**
+
+## 💡 中文说明 (Chinese Notice)
+
+1. **署名 (BY)**：如果您复制、分发或以其他方式使用本项目的任何内容，您必须保留原作者（[粽子同学]）的署名，并注明原仓库链接。
+2. **非商业性使用 (NC)**：**严禁将本项目的任何部分（包括但不限于硬件设计、PCB 文件、固件源码、外观创意）用于任何形式的商业用途**（包括直接售卖成品、作为商业套件售卖等）。
+3. **相同方式共享 (SA)**：如果您基于本项目进行修改或二次创作，您必须以完全相同的许可协议发布您的衍生作品。
+
+详细法律条款请参阅：https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode.zh-Hans
+
+---
+
+## 🇬🇧 English Notice
+
+This project is licensed under the **Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International (CC BY-NC-SA 4.0)** License.
+
+**Copyright (c) 2026 Zongzi**
+
+**Under this license, you are free to:**
+- **Share**: Copy and redistribute the material in any medium or format.
+- **Adapt**: Remix, transform, and build upon the material.
+
+**Under the following terms:**
+- **Attribution (BY)**: You must give appropriate credit to the original author (Zongzi), provide a link to the license, and indicate if changes were made.
+- **NonCommercial (NC)**: **You may NOT use the material for commercial purposes.** You cannot sell the hardware, the PCB, or the software derived from this project.
+- **ShareAlike (SA)**: If you remix, transform, or build upon the material, you must distribute your contributions under the same license as the original.
+
+For the full legal text, please visit: https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode

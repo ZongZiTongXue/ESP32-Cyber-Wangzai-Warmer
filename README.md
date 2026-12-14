@@ -37,6 +37,14 @@
 - 🛠️ **极客模块化**：电源、充电、采集等功能采用标准模块，大幅降低复刻门槛，小白也能轻松组装，方便排查与维护。
 - 🔋 **变态级安全冗余**：DS18B20 独立温控、MOS 下拉防死机、充电联锁保护、软件闭环异常检测……比微波炉还惜命。
 
+### 🖥️ 局域网 Web 后台一览
+
+无需安装 App，连接 Wi-Fi 后即可在浏览器中查看实时温度曲线、电压/电流/功率、电池状态与固件版本，并支持定时、温控参数与 OTA 升级。
+
+<div align="center">
+  <img src="./images/旺仔暖手罐网页后台图片.png" alt="旺仔暖手罐 Pro Web 后台面板" width="90%" style="border-radius: 12px; margin: 10px 0; box-shadow: 0 4px 10px rgba(0,0,0,0.2);">
+</div>
+
 ---
 
 ## 📸 三、实物展示
@@ -132,6 +140,14 @@ idf.py build flash monitor
 - 🎬 **B站/抖音演示视频**：[在此补充链接]
 - 📱 **作者抖音**：[粽子同学](https://v.douyin.com/sc-nSrERCwY/)
 - 💬 **极客交流群**：QQ群 `1132515998` | 抖音群 `963609075856`
+
+### 🌐 项目官网预览
+
+完整功能说明、制作教程、资料下载与最新动态都会在项目官网持续更新：
+
+<div align="center">
+  <img src="./images/旺仔暖手罐官网宣传图.png" alt="旺仔暖手罐 Pro 项目官网预览" width="90%" style="border-radius: 12px; margin: 10px 0; box-shadow: 0 4px 10px rgba(0,0,0,0.2);">
+</div>
 
 ---
 

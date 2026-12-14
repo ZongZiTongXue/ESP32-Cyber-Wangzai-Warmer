@@ -10,8 +10,8 @@
 [![主控芯片: ESP32-C3](https://img.shields.io/badge/主控芯片-ESP32--C3-red.svg?style=for-the-badge)](https://www.espressif.com/)
 [![打样平台: 嘉立创 EDA](https://img.shields.io/badge/打样平台-嘉立创EDA-green.svg?style=for-the-badge)](https://oshwhub.com/)
 
-<!-- 👇 这里请替换为你仓库中的真实图片路径 👇 -->
-<img src="./images/旺仔暖手罐开源项目封面-高清版.jpg" alt="旺仔暖手罐 Pro" width="600" style="border-radius: 15px; margin: 20px 0; box-shadow: 0 4px 8px rgba(0,0,0,0.2);">
+
+<img src="./images/旺仔暖手罐开源项目封面.jpg" alt="旺仔暖手罐 Pro" width="600" style="border-radius: 15px; margin: 20px 0; box-shadow: 0 4px 8px rgba(0,0,0,0.2);">
 
 </div>
 
@@ -42,11 +42,11 @@
 ## 📸 三、实物展示
 
 <div align="center">
-  <img src="./images/pcb_front.jpg" alt="PCB 正面面板" width="45%">
-  <img src="./images/pcb_back.jpg" alt="PCB 背面走线" width="45%">
+  <img src="./images/旺仔暖手罐 Pro_实物图-竖着摆放.jpg" alt="整机外观" width="46%" style="border-radius: 12px; margin: 6px;">
+  <img src="./images/旺仔暖手罐 Pro-插着充电线.jpg" alt="充电与接口" width="46%" style="border-radius: 12px; margin: 6px;">
   <br>
-  <img src="./images/type_c_detail.jpg" alt="Type-C 插槽特写" width="45%">
-  <img src="./images/internal_layout.jpg" alt="内部电池与模块" width="45%">
+  <img src="./images/旺仔暖手罐 Pro-双电芯图片.jpg" alt="内部双电芯结构" width="46%" style="border-radius: 12px; margin: 6px;">
+  <img src="./images/3D_ESP32-C3 旺仔暖手罐 3.0 Pro_底面.png" alt="PCB 背面设计" width="46%" style="border-radius: 12px; margin: 6px;">
 </div>
 
 ---

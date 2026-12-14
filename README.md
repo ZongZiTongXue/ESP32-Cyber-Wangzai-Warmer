@@ -11,7 +11,7 @@
 [![打样平台: 嘉立创 EDA](https://img.shields.io/badge/打样平台-嘉立创EDA-green.svg?style=for-the-badge)](https://oshwhub.com/)
 
 <!-- 👇 这里请替换为你仓库中的真实图片路径 👇 -->
-<img src="./images/main_photo.jpg" alt="旺仔暖手罐 Pro" width="600" style="border-radius: 15px; margin: 20px 0; box-shadow: 0 4px 8px rgba(0,0,0,0.2);">
+<img src="./images/旺仔暖手罐开源项目封面-高清版.jpg" alt="旺仔暖手罐 Pro" width="600" style="border-radius: 15px; margin: 20px 0; box-shadow: 0 4px 8px rgba(0,0,0,0.2);">
 
 </div>
 

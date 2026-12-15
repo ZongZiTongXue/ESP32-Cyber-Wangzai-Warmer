@@ -17,7 +17,7 @@ components/u8g2/      OLED 图形库
 managed_components/   cJSON、esp_websocket_client
 docs/                 技术文档
 tools/                本地预览 / 云端模拟脚本
-variants/             2.8.9 / 2.5.6 板型 board.h
+images/               README 使用的图片
 CMakeLists.txt        工程入口、PROJECT_VER
 partitions.csv        4MB Flash 分区表
 sdkconfig*            ESP-IDF 配置
@@ -50,9 +50,9 @@ idf.py -p COMx flash monitor
 
 | 文档 | 内容 |
 |---|---|
-| [硬件说明](硬件说明.md) | 引脚、供电、加热回路、传感器、3.0 PCB 安全设计、板型兼容 |
+| [硬件说明](硬件说明.md) | 引脚、供电、加热回路、传感器、3.0 PCB 安全设计 |
 | [固件功能](固件功能.md) | 按键、控温、电量预测、充电联锁、直驱、定时预约、故障保护、OLED、WEB |
-| [构建与烧录](构建与烧录.md) | 编译环境、目录、分区表、NVS、板型切换、OTA |
+| [构建与烧录](构建与烧录.md) | 编译环境、目录、分区表、NVS、OTA |
 | [网页与云端](网页与云端.md) | 网页接口、云端 WebSocket 协议、天气与 OTA |
 
 ## 关键参数一览
@@ -71,13 +71,7 @@ idf.py -p COMx flash monitor
 
 ## 硬件版本
 
-| 板型 | 说明 | OTA 标记 |
-|---|---|---|
-| 3.0.0 | 当前版本，电池仓 DS18B20 | `WZ-HW-3.0.0` |
-| 2.8.9 | 同一套引脚，无电池温度 | `WZ-HW-2.8.9` |
-| 2.5.6 | 旧 PCB，加热 GPIO6 | `WZ-HW-2.5.6` |
-
-板型切换方式见 [构建与烧录](构建与烧录.md) 的第 5 节。
+当前硬件：PCB 3.0.0，OTA 标记 `WZ-HW-3.0.0`。
 
 ## 说明
 

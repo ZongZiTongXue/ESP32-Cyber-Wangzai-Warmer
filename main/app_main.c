@@ -32,7 +32,7 @@
 
 static const char *TAG = "主控";
 
-/* 保留在固件镜像中，OTA 上传时用它与当前板型比较，防止新旧 PCB 互刷。 */
+/* 保留在固件镜像中，OTA 上传时用它与当前板型比较，防止不同板型固件互刷。 */
 __attribute__((used)) const char g_board_ota_tag[] = BOARD_OTA_TAG;
 
 void app_main(void)

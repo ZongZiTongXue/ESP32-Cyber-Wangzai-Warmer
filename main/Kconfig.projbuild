@@ -1,0 +1,47 @@
+menu "Wangzai Hand Warmer"
+
+    config WANGZAI_API_KEY
+        string "Built-in API key (sh-...); empty = none"
+        default ""
+        help
+            Optional factory default for the open-platform API key.
+            It is only used when NVS has no api_key yet; clearing the key in
+            the web UI keeps it empty.
+
+    config WANGZAI_UAPI_KEY
+        string "UAPI weather key (uapi-...); empty = configure in web UI"
+        default ""
+        help
+            Factory default for the UAPI weather API key. The key is sent as
+            Authorization: Bearer <key>; it is not placed in the URL.
+
+    config WANGZAI_DEBUG_DEFAULT
+        bool "Default debug_mode on fresh NVS"
+        default n
+        help
+            Only enable for bench/debug firmware. Production builds should
+            default off so faults remain latched.
+
+    config WANGZAI_BATT_TEMP
+        bool "Enable battery DS18B20 on GPIO2"
+        default n
+        help
+            Enable only on 3.0 hardware with the battery-pack temperature
+            sensor fitted. Disabled builds keep the battery percentage UI.
+
+    config WANGZAI_WEB_IDLE_SEC
+        int "Web idle timeout in seconds (0 = never)"
+        range 0 3600
+        default 60
+        help
+            If no HTTP request arrives for this long, the device closes the
+            web server / AP and returns to local mode to save power.
+
+    config WANGZAI_ENROLL_TOKEN
+        string "Built-in ENROLL_TOKEN; empty = none"
+        default ""
+        help
+            Optional factory default for the official enrollment token.
+            Same rules as the API key.
+
+endmenu

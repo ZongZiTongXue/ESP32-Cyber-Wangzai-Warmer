@@ -53,3 +53,42 @@ dkms.conf
 
 # debug information files
 *.dwo
+
+# ================= 本工程补充（ESP-IDF / 本地工具 / 安全） =================
+
+# ESP-IDF 构建产物与备份
+build/
+sdkconfig.old
+*.bin
+*.lst
+
+# Python 与本地工具缓存
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+tools/edgeprofile/
+tools/sh_cloud_sim_state.json
+
+# 日志
+*.log
+*.log.*
+
+# 编辑器 / 系统文件
+.vscode/
+.idea/
+.vs/
+.cache/
+.clangd/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# 本地环境变量与密钥
+.env
+.env.*
+*.key
+*.pem

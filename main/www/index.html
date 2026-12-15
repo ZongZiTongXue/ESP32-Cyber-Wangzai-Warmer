@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f7f4f0">
+<title>旺仔智能暖手罐 Pro</title>
+<link rel="icon" type="image/svg+xml" sizes="any" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI2NCIgaGVpZ2h0PSI2NCIgdmlld0JveD0iMCAwIDY0IDY0Ij48ZGVmcz48bGluZWFyR3JhZGllbnQgaWQ9ImciIHgxPSIwIiB5MT0iMCIgeDI9IjEiIHkyPSIxIj48c3RvcCBvZmZzZXQ9IjAiIHN0b3AtY29sb3I9IiNkZDlmM2QiLz48c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiNkOTY0M2EiLz48L2xpbmVhckdyYWRpZW50PjwvZGVmcz48cmVjdCB3aWR0aD0iNjQiIGhlaWdodD0iNjQiIHJ4PSIxNiIgZmlsbD0idXJsKCNnKSIvPjxnIHRyYW5zZm9ybT0idHJhbnNsYXRlKDgsOCkgc2NhbGUoMikiPjxwYXRoIGZpbGw9IiNmZmYiIGQ9Ik0xMy41IDAuNjdzMC43NCAyLjY1IDAuNzQgNC44YzAgMi4wNi0xLjM1IDMuNzMtMy40MSAzLjczLTIuMDcgMC0zLjYzLTEuNjctMy42My0zLjczbDAuMDMtMC4zNkM1LjIxIDcuNTEgNCAxMC42MiA0IDE0YzAgNC40MiAzLjU4IDggOCA4czgtMy41OCA4LThDMjAgOC42MSAxNy40MSAzLjggMTMuNSAwLjY3ek0xMS43MSAxOWMtMS43OCAwLTMuMjItMS40LTMuMjItMy4xNCAwLTEuNjIgMS4wNS0yLjc2IDIuODEtMy4xMiAxLjc3LTAuMzYgMy42LTEuMjEgNC42Mi0yLjU4IDAuMzkgMS4yOSAwLjU5IDIuNjUgMC41OSA0LjA0IDAgMi42NS0yLjE1IDQuOC00LjggNC44eiIvPjwvZz48L3N2Zz4=">
+<link rel="stylesheet" href="/a/__ASSET_VER__/app.css">
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand"><span class="brand-mark" aria-hidden="true">🔥</span><span id="deviceName">旺仔智能暖手罐 Pro</span></div>
+    <div class="top-actions">
+      <span id="netDot" class="dot"></span>
+      <button class="icon-btn" id="themeBtn" aria-label="切换主题">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+          <circle cx="12" cy="12" r="4"></circle>
+          <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"></path>
+        </svg>
+      </button>
+    </div>
+  </header>
+  <div id="banner" class="banner-wrap" hidden></div>
+  <main id="view">
+    <section class="card"><p class="muted">正在加载界面…</p></section>
+  </main>
+  <nav class="tabbar" id="tabbar">
+    <a href="#/home" data-tab="home">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M3 11l9-7 9 7v8a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"></path></svg>
+      <span>首页</span>
+    </a>
+    <a href="#/thermal" data-tab="thermal">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M10 13V5a2 2 0 1 1 4 0v8a4 4 0 1 1-4 0z"></path><path d="M12 9v6"></path></svg>
+      <span>温控</span>
+    </a>
+    <a href="#/network" data-tab="network">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M2.5 8.5a14 14 0 0 1 19 0"></path><path d="M5.5 12a9.5 9.5 0 0 1 13 0"></path><path d="M8.5 15.5a5 5 0 0 1 7 0"></path><circle cx="12" cy="19" r="1"></circle></svg>
+      <span>网络</span>
+    </a>
+    <a href="#/settings" data-tab="settings">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"></path><circle cx="9" cy="6" r="2"></circle><circle cx="15" cy="12" r="2"></circle><circle cx="8" cy="18" r="2"></circle></svg>
+      <span>设置</span>
+    </a>
+  </nav>
+</div>
+<div class="toast" id="toast"></div>
+<div class="modal" id="modal" hidden>
+  <div class="modal-card">
+    <h3 id="modalTitle">连接网络</h3>
+    <p id="modalDesc"></p>
+    <input class="input" id="modalInput" type="password" autocomplete="off" placeholder="WiFi 密码">
+    <div class="actions">
+      <button class="btn ghost" id="modalCancel">取消</button>
+      <button class="btn primary" id="modalOk">连接</button>
+    </div>
+  </div>
+</div>
+<script>
+(function () {
+  function fail(text) {
+    if (window.__WZ_READY) return;
+    var v = document.getElementById('view');
+    if (!v) return;
+    var sec = document.createElement('section');
+    sec.className = 'card';
+    var p = document.createElement('p');
+    p.className = 'muted';
+    p.textContent = text;
+    sec.appendChild(p);
+    v.innerHTML = '';
+    v.appendChild(sec);
+  }
+  window.addEventListener('error', function (e) {
+    fail('界面脚本出错：' + (e.message || '未知错误'));
+  });
+  setTimeout(function () {
+    if (!window.__WZ_READY) {
+      fail('界面脚本没有加载成功，请刷新页面；如果一直这样，重新烧录固件。');
+    }
+  }, 3000);
+})();
+</script>
+<script src="/a/__ASSET_VER__/app.js"></script>
+</body>
+</html>
+

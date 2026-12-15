@@ -3,12 +3,14 @@
 # 🔥 旺仔暖手罐 Pro 🔥
 ### 伪装成未开封旺仔牛奶的赛博朋克智能暖手宝 ✨
 
+**当前版本：PCB 3.0.0 · 固件 3.2.6**
+
 > *外表是可可爱爱的童年回忆，内心是硬核极客的赛博浪漫。*
 
 [![开源协议: 知识共享 署名-非商业性使用-相同方式共享 4.0](https://img.shields.io/badge/开源协议-CC%20BY--NC--SA%204.0-orange.svg?style=for-the-badge)](https://creativecommons.org/licenses/by-nc-sa/4.0/)
 [![开发框架: 纯血 ESP-IDF](https://img.shields.io/badge/开发框架-ESP--IDF-blue.svg?style=for-the-badge)](https://idf.espressif.com/)
 [![主控芯片: ESP32-C3](https://img.shields.io/badge/主控芯片-ESP32--C3-red.svg?style=for-the-badge)](https://www.espressif.com/)
-[![打样平台: 嘉立创 EDA](https://img.shields.io/badge/打样平台-嘉立创EDA-green.svg?style=for-the-badge)](https://oshwhub.com/)
+[![打样平台: 嘉立创 EDA](https://img.shields.io/badge/打样平台-嘉立创EDA-green.svg?style=for-the-badge)](https://oshwhub.com/6e6e/project_sbduyujy)
 
 
 <img src="./images/旺仔暖手罐开源项目封面.jpg" alt="旺仔暖手罐 Pro" width="600" style="border-radius: 15px; margin: 20px 0; box-shadow: 0 4px 8px rgba(0,0,0,0.2);">
@@ -32,7 +34,7 @@
 
 - 🥤 **极致伪装**：底部 PCB 完美嵌合，保留原厂顶盖，放在桌面上完美隐蔽，随时准备给不知情的同学一点小小的赛博震撼。
 - 🔧 **硬核定制**：红色阻焊 + 沉金工艺面板；独创**垂直插槽式 Type-C**，严丝合缝且不凸出；隐藏式背光 LED 透光设计，正面看不到一颗灯珠。
-- 🧠 **三种智控算法**：像变频空调一样聪明！提供 `实时`（粗暴开关）、`回差`（区间恒温）、`智控`（非线性平滑逼近）三种温控模式，告别死板温差。
+- 🧠 **三种智控算法**：像变频空调一样聪明！提供 `实时`（粗暴开关）、`回差`（区间恒温）、`智控`（PID 连续调功）三种温控模式，告别死板温差。
 - 🖥️ **豪华物联交互**：自带 OLED 屏幕菜单。支持局域网 Web 后台管理、实时功率采集、定时预约、故障日志查询与 Web OTA 一键升级。
 - 🛠️ **极客模块化**：电源、充电、采集等功能采用标准模块，大幅降低复刻门槛，小白也能轻松组装，方便排查与维护。
 - 🔋 **变态级安全冗余**：DS18B20 独立温控、MOS 下拉防死机、充电联锁保护、软件闭环异常检测……比微波炉还惜命。
@@ -77,10 +79,10 @@
 > ⚠️ **涉及大功率发热与锂电池，安全绝不开玩笑！**
 
 在 20W 的加热功率面前，我们给这颗电池上了极其严密的保护：
-1. **物理防线**：发热丝主回路串联机械式温控器，一旦超温物理断电。
+1. **物理防线**：发热丝主回路可按结构串联机械式温控器，制作前请确认所用硬件是否包含并正确安装。
 2. **硬件防线**：MOS 管栅极加入 10K 下拉电阻，即使单片机死机悬空，也能强制关断加热。
 3. **测温防线**：采用数字温度传感器 DS18B20，拒绝 NTC 模拟量漂移，且带独立电池测温。
-4. **软件防线**：6秒未检测到电流变化立即报警断电，防干烧与 MOS 击穿；电流突变立刻停机。
+4. **软件防线**：稳定占空比下持续检测加热电流，先暂停 2 秒复测，再次确认无电流后记 E03 并停止加热；同时监测漏电、过流、过压与失控电流。
 5. **逻辑防线**：默认充电时禁止加热，防止边充边放导致热失控；低电压自动停止加热并关机。
 6. **物理绝缘**：内部模块与电池之间采用青稞纸绝缘隔离，外围包裹隔热棉。
 
@@ -92,19 +94,23 @@
 
 ```text
 ESP32-Cyber-Wangzai-Warmer/
-├── components/            # 自定义组件
-├── docs/                  # 详细文档、BOM表、接线图、免责声明
-├── firmware_bin/          # 编译好的可以直接烧录的 .bin 固件（小白福音）
-├── hardware/              # 硬件资料（原理图、Gerber文件、3D模型）
-├── images/                # README 配图目录
-├── main/                  # 核心业务代码（温控算法、Web后台、UI界面）
-├── managed_components/    # 依赖的第三方组件
-├── tools/                 # 辅助脚本
+├── components/u8g2/       # OLED 图形库
+├── docs/                  # 硬件、固件、构建、网页与云端文档
+├── images/                # README 配图
+├── main/                  # 固件源码（温控、Web、UI 等）
+│   └── www/               # 网页后台前端
+├── managed_components/    # cJSON、esp_websocket_client
+├── tools/                 # 本地预览与云端模拟脚本
 ├── CMakeLists.txt         # 工程构建配置
 ├── partitions.csv         # 分区表
-└── sdkconfig.defaults     # 默认编译配置
+├── sdkconfig              # 当前工程配置
+├── sdkconfig.defaults     # 默认配置
+├── dependencies.lock      # 组件依赖锁定
+├── THIRD_PARTY_NOTICES.md # 第三方组件许可说明
+├── README.md
+└── LICENSE
 ```
-*(📌 提示：上传仓库时请记得删除 `build/` 和 `.vscode/`，或在 `.gitignore` 中屏蔽它们)*
+*(📌 硬件资料（原理图、Gerber、BOM、3D 模型）请见嘉立创开源工程；固件 bin 发布在 GitHub Releases)*
 
 ---
 
@@ -112,11 +118,11 @@ ESP32-Cyber-Wangzai-Warmer/
 
 ### 1. 硬件打样与采购
 > 🛒 **PCB 打样与元件采购请移步嘉立创开源广场！**
-- 🔗 **[点击此处跳转嘉立创开源工程（待补充链接）]()**
-- 请根据 `docs/BOM.xlsx` 准备外围模块（Type-C 充电模块、稳压模块、INA219、2S动力电池等）。
+- 🔗 **[点击此处跳转嘉立创开源工程](https://oshwhub.com/6e6e/project_sbduyujy)**
+- 请根据嘉立创开源工程附件中的 BOM 准备外围模块（Type-C 充电模块、稳压模块、INA219、2S 动力电池等）。
 
 ### 2. 固件编译与烧录
-请确保本地已安装 ESP-IDF v5.x 环境。
+请确保本地已安装 **ESP-IDF 6.1** 环境，推荐使用 **VSCode + ESP-IDF 扩展**；详细步骤见 [docs/构建与烧录.md](./docs/构建与烧录.md)。
 
 ```bash
 # 1. 克隆仓库
@@ -129,16 +135,20 @@ idf.py set-target esp32c3
 # 3. 编译并烧录
 idf.py build flash monitor
 ```
-*(💡 如果不熟悉环境配置，可直接使用 `firmware_bin/` 目录下的固件，通过乐鑫 Flash Download Tool 烧录)*
+*(💡 已发布的固件见 [GitHub Releases](https://github.com/ZongZiTongXue/ESP32-Cyber-Wangzai-Warmer/releases)，可通过网页后台 OTA 升级；首次烧录建议按 [docs/构建与烧录.md](./docs/构建与烧录.md) 从源码编译烧录。)*
 
 ---
 
 ## 🔗 八、相关链接与交流群
 
 - 🌐 **项目官网**：[https://wznsg.diy.zztxa.top/](https://wznsg.diy.zztxa.top/)
-- 🛒 **嘉立创开源工程**：[在此补充链接]
-- 🎬 **B站/抖音演示视频**：[在此补充链接]
+- 🛒 **嘉立创开源工程**：[https://oshwhub.com/6e6e/project_sbduyujy](https://oshwhub.com/6e6e/project_sbduyujy)
+- 📖 **完整制作文档（飞书）**：[点击查看](https://kcn80f4hacgs.feishu.cn/docx/YdXhdNaEZo2YT7xtADtcGgSNnwo)
+- 🎬 **抖音视频演示**：[点击查看](https://v.douyin.com/594FZgdzlII/)
+- 🧱 **3D 打印保护盖模型**：[MakerWorld](https://makerworld.com.cn/zh/models/3467756-wang-zi-nuan-shou-guan-di-bu-bao-hu-gai#profileId-4115462)
 - 📱 **作者抖音**：[粽子同学](https://v.douyin.com/sc-nSrERCwY/)
+- 🏠 **作者主页**：[www.zztxa.top](https://www.zztxa.top)
+- 📦 **固件下载**：[GitHub Releases](https://github.com/ZongZiTongXue/ESP32-Cyber-Wangzai-Warmer/releases)
 - 💬 **极客交流群**：QQ群 `1132515998` | 抖音群 `963609075856`
 
 ### 🌐 项目官网预览

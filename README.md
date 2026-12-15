@@ -141,12 +141,12 @@ idf.py build flash monitor
 
 ## 🔗 八、相关链接与交流群
 
-- 🌐 **项目官网**：[https://wznsg.diy.zztxa.top/](https://wznsg.diy.zztxa.top/)
+- 🌐 **项目官网**：[Wznsg.DIY.zztxa.Top](https://wznsg.diy.zztxa.top/)
 - 🛒 **嘉立创开源工程**：[https://oshwhub.com/6e6e/project_sbduyujy](https://oshwhub.com/6e6e/project_sbduyujy)
 - 📖 **完整制作文档（飞书）**：[点击查看](https://kcn80f4hacgs.feishu.cn/docx/YdXhdNaEZo2YT7xtADtcGgSNnwo)
 - 🎬 **抖音视频演示**：[点击查看](https://v.douyin.com/594FZgdzlII/)
 - 🧱 **3D 打印保护盖模型**：[MakerWorld](https://makerworld.com.cn/zh/models/3467756-wang-zi-nuan-shou-guan-di-bu-bao-hu-gai#profileId-4115462)
-- 📱 **作者抖音**：[粽子同学](https://v.douyin.com/sc-nSrERCwY/)
+- 📱 **作者抖音**：[[粽子同学]](https://v.douyin.com/sc-nSrERCwY/)
 - 🏠 **作者主页**：[www.zztxa.top](https://www.zztxa.top)
 - 📦 **固件下载**：[GitHub Releases](https://github.com/ZongZiTongXue/ESP32-Cyber-Wangzai-Warmer/releases)
 - 💬 **极客交流群**：QQ群 `1132515998` | 抖音群 `963609075856`

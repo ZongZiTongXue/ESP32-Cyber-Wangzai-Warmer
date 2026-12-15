@@ -815,18 +815,18 @@ CONFIG_PARTITION_TABLE_MD5=y
 # end of Partition Table
 
 #
-# Wangzai Hand Warmer
+# 旺仔暖手罐 Pro 固件配置
 #
 # default:
 CONFIG_WANGZAI_API_KEY=""
 # default:
 CONFIG_WANGZAI_UAPI_KEY=""
-CONFIG_WANGZAI_DEBUG_DEFAULT=y
+# CONFIG_WANGZAI_DEBUG_DEFAULT is not set
 CONFIG_WANGZAI_BATT_TEMP=y
 CONFIG_WANGZAI_WEB_IDLE_SEC=60
 # default:
 CONFIG_WANGZAI_ENROLL_TOKEN=""
-# end of Wangzai Hand Warmer
+# end of 旺仔暖手罐 Pro 固件配置
 
 #
 # Compiler options

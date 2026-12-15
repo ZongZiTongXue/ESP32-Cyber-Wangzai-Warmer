@@ -75,4 +75,4 @@ idf.py -p COMx flash monitor
 
 ## 说明
 
-当前 `sdkconfig` 保留 3.0 调试固件默认设置：`CONFIG_WANGZAI_DEBUG_DEFAULT=y`（调试模式下故障只记录、不锁定）。正式使用前应在网页高级设置中关闭调试模式，或把该选项改为 `n` 后重新构建。
+3.0 构建默认关闭调试模式（故障会正常锁定）。需要调试时可在“网页后台 → 高级设置”中手动开启 `debug_mode`。

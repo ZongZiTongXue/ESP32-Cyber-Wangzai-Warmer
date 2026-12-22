@@ -42,7 +42,12 @@ static bool s_prov_pending;
 static bool s_prov_connected;
 static bool s_sntp_started;
 static bool s_boot_scanning;
-static bool s_inited;
+static volatile bool s_inited;
+
+static bool paused(void)
+{
+    return app_state_get()->network_paused;
+}
 
 bool wifi_mgr_ready(void)
 {
@@ -144,6 +149,7 @@ static bool profile_best(char *ssid, size_t slen, char *pass, size_t plen)
 
 void wifi_mgr_start_sntp(void)
 {
+    if (paused()) return;
     if (s_sntp_started) return;
     setenv("TZ", "CST-8", 1);
     tzset();
@@ -241,18 +247,24 @@ static void dns_task(void *arg)
     }
 }
 
-static void wifi_tx_power_low(void)
+void wifi_mgr_apply_tx_power(void)
 {
-    /* 配网/启动阶段降低发射功率，减小 WiFi 电流冲击导致的欠压复位。
-       启动前调用可能返回 NOT_STARTED，属正常，启动后会再设置一次。 */
-    esp_err_t err = esp_wifi_set_max_tx_power(20);
-    if (err != ESP_OK && err != ESP_ERR_WIFI_NOT_STARTED) {
+    if (!s_started || paused()) return;
+    /* 驱动使用 0.25 dBm 为单位。保留 PHY 和地区限制，记录驱动回读的上限。 */
+    int dbm = config_get()->wifi_tx_dbm;
+    esp_err_t err = esp_wifi_set_max_tx_power((int8_t)(4 * dbm));
+    if (err != ESP_OK) {
         ESP_LOGW(TAG, "设置 WiFi 发射功率失败：%s", esp_err_to_name(err));
+        return;
     }
+    int8_t actual;
+    if (esp_wifi_get_max_tx_power(&actual) == ESP_OK)
+        ESP_LOGI(TAG, "WiFi 发射上限 请求 %d dBm，驱动 %.2f dBm", dbm, actual / 4.0);
 }
 
 static void start_ap(void)
 {
+    if (paused()) return;
     if (s_ap_running) return;
     wifi_config_t ap = { 0 };
     strlcpy((char *)ap.ap.ssid, "旺仔暖手罐 Pro", sizeof(ap.ap.ssid));
@@ -263,13 +275,11 @@ static void start_ap(void)
 
     esp_wifi_set_mode(s_ap_only ? WIFI_MODE_AP : WIFI_MODE_APSTA);
     esp_wifi_set_config(WIFI_IF_AP, &ap);
-    wifi_tx_power_low();
     if (!s_started) {
         ESP_ERROR_CHECK(esp_wifi_start());
         s_started = true;
     }
-    /* 配网就近连接，降低发射功率，减少主控发热和电源冲击 */
-    wifi_tx_power_low();
+    wifi_mgr_apply_tx_power();
     s_ap_running = true;
     s_ap_loop = true;
     app_state_get()->ap_active = true;
@@ -286,8 +296,8 @@ static void stop_ap(void)
     s_ap_loop = false;
     s_ap_only = false;
     app_state_get()->ap_active = false;
-    esp_wifi_set_max_tx_power(20);
     esp_wifi_set_mode(WIFI_MODE_STA);
+    wifi_mgr_apply_tx_power();
     ESP_LOGW(TAG, "配网热点已关闭");
 }
 
@@ -300,6 +310,7 @@ static void start_prov_timer(uint64_t us)
 
 static void retry_timer_cb(void *arg)
 {
+    if (paused()) return;
     (void)arg;
     if (s_ap_only) return;
     config_t *cfg = config_get();
@@ -310,6 +321,7 @@ static void retry_timer_cb(void *arg)
 
 static void prov_timer_cb(void *arg)
 {
+    if (paused()) return;
     (void)arg;
     if (s_prov_connected) {
         s_prov_connected = false;
@@ -335,6 +347,7 @@ static void prov_timer_cb(void *arg)
 
 static void event_handler(void *arg, esp_event_base_t base, int32_t id, void *data)
 {
+    if (paused()) return;
     (void)arg;
     if (base == WIFI_EVENT) {
         if (id == WIFI_EVENT_STA_START) {
@@ -384,13 +397,13 @@ static void event_handler(void *arg, esp_event_base_t base, int32_t id, void *da
 
 static void ensure_started(bool ap)
 {
+    if (paused()) return;
     if (!s_started) {
         esp_wifi_set_mode(ap ? WIFI_MODE_APSTA : WIFI_MODE_STA);
-        wifi_tx_power_low();
         ESP_ERROR_CHECK(esp_wifi_start());
         s_started = true;
     }
-    wifi_tx_power_low();
+    wifi_mgr_apply_tx_power();
 }
 
 void wifi_mgr_init(void)
@@ -431,6 +444,10 @@ void wifi_mgr_init(void)
     }
     strlcpy(st->ssid, ccfg->ssid, sizeof(st->ssid));
 
+    if (paused()) {
+        s_inited = true;
+        return;
+    }
     if (esp_reset_reason() == ESP_RST_BROWNOUT) {
         /* 欠压复位后先不自动开 WiFi，避免上电即再次欠压形成复位循环 */
         ESP_LOGW(TAG, "欠压复位后本次不自动连接 WiFi，请检查供电后再手动开启");
@@ -459,6 +476,7 @@ void wifi_mgr_init(void)
 
 void wifi_mgr_enable_sta(void)
 {
+    if (paused()) return;
     ensure_started(s_ap_running);
     wifi_config_t sta = { 0 };
     strlcpy((char *)sta.sta.ssid, config_get()->ssid, sizeof(sta.sta.ssid));
@@ -479,6 +497,7 @@ void wifi_mgr_disable_sta(void)
 
 void wifi_mgr_enter_provisioning(void)
 {
+    if (paused()) return;
     s_ap_only = false;
     s_provisioning = true;
     s_prov_connected = false;
@@ -492,6 +511,7 @@ void wifi_mgr_enter_provisioning(void)
 
 void wifi_mgr_force_ap(void)
 {
+    if (paused()) return;
     s_ap_only = true;
     s_provisioning = true;
     s_prov_connected = false;
@@ -518,6 +538,11 @@ static void connect_scan_task(void *arg)
     config_t *cfg = config_get();
 
     /* 扫描偶发漏掉时，仍尝试当前保存的网络；失败后由回调自动开后台。 */
+    if (paused()) {
+        s_connect_task = false;
+        vTaskDelete(NULL);
+        return;
+    }
     if (!found && cfg->ssid[0]) {
         strlcpy(best_ssid, cfg->ssid, sizeof(best_ssid));
         strlcpy(best_pass, cfg->pass, sizeof(best_pass));
@@ -551,6 +576,7 @@ static void connect_scan_task(void *arg)
 
 void wifi_mgr_connect_or_ap(void)
 {
+    if (paused()) return;
     app_state_t *st = app_state_get();
     if (st->wifi_connected && st->ip[0]) {
         char line[40];
@@ -577,22 +603,38 @@ void wifi_mgr_exit_provisioning(void)
     }
 }
 
-void wifi_mgr_power_off(void)
+/* 网络启停可能阻塞，交给后台任务处理，温控循环只更新暂停状态。 */
+void wifi_mgr_service_power(void)
 {
-    s_provisioning = false;
-    s_ap_only = false;
-    s_provision_if_fail = false;
-    if (s_ap_running) {
-        stop_ap();
+    static bool suspended;
+    if (!s_inited) return;
+    if (!paused()) {
+        if (suspended) {
+            suspended = false;
+            if (config_get()->wifi_enabled && (config_get()->ssid[0] || s_profile_count)) {
+                wifi_mgr_connect_or_ap();
+            }
+        }
+        return;
     }
+    if (suspended && !s_started && !s_provisioning && !s_ap_running) return;
+    suspended = true;
+    if (s_retry_timer) esp_timer_stop(s_retry_timer);
+    if (s_prov_timer) esp_timer_stop(s_prov_timer);
+    if (s_provisioning) ui_show_provision(false);
+    s_provisioning = s_prov_pending = s_prov_connected = s_provision_if_fail = false;
+    s_ap_loop = s_ap_running = s_ap_only = false;
     if (s_started) {
-        esp_wifi_stop();
-        s_started = false;
+        esp_err_t err = esp_wifi_stop();
+        if (err == ESP_OK || err == ESP_ERR_WIFI_NOT_STARTED) s_started = false;
     }
-    app_state_get()->wifi_connected = false;
-    app_state_get()->ap_active = false;
-    app_state_get()->ip[0] = '\0';
-    ESP_LOGW(TAG, "低电保护：WiFi/AP 已关闭");
+    app_state_t *st = app_state_get();
+    st->wifi_connected = st->ap_active = false;
+    st->ip[0] = '\0';
+    cloud_on_network(false);
+    weather_on_network(false);
+    web_server_set_enabled(false);
+    ESP_LOGW(TAG, "低电保护：WiFi/AP 及后台已暂停");
 }
 
 bool wifi_mgr_is_provisioning(void)
@@ -602,7 +644,7 @@ bool wifi_mgr_is_provisioning(void)
 
 bool wifi_mgr_connect(const char *ssid, const char *pass)
 {
-    if (!ssid || !ssid[0]) return false;
+    if (paused() || !ssid || !ssid[0]) return false;
     config_t *cfg = config_get();
     strlcpy(cfg->ssid, ssid, sizeof(cfg->ssid));
     strlcpy(cfg->pass, pass ? pass : "", sizeof(cfg->pass));
@@ -615,6 +657,7 @@ bool wifi_mgr_connect(const char *ssid, const char *pass)
     ensure_started(s_ap_running);
     if (s_ap_running) {
         esp_wifi_set_mode(WIFI_MODE_APSTA);
+        wifi_mgr_apply_tx_power();
     }
     wifi_config_t sta = { 0 };
     strlcpy((char *)sta.sta.ssid, cfg->ssid, sizeof(sta.sta.ssid));
@@ -684,6 +727,7 @@ int wifi_mgr_profiles(char ssids[][33], int max)
 }
 
 int wifi_mgr_scan(char *out, size_t len){
+    if (paused()) { snprintf(out, len, "[]"); return 0; }
     ensure_started(s_ap_running);
     wifi_scan_config_t sc = { 0 };
     if (esp_wifi_scan_start(&sc, true) != ESP_OK) {

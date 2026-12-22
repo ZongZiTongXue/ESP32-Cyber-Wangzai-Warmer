@@ -11,8 +11,7 @@ extern "C" {
 typedef struct {
     float shunt_mv;    /* 分流电阻压降 mV */
     float bus_v;       /* INA219 母线电压（VIN-，未补偿） */
-    float battery_v;   /* 母线 + I×0.1Ω（只补分流，不含线损） */
-    float current_a;   /* 放电为正 */
+    float current_a;   /* 原始有符号电流，方向由采集层统一处理 */
     float power_w;
 } ina219_data_t;
 

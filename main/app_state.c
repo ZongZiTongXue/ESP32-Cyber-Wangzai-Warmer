@@ -22,7 +22,7 @@ void app_state_init(void)
     s_state.battery_low = false;
     s_state.battery_critical = false;
     s_state.battery_shutdown = false;
-    s_lock = xSemaphoreCreateMutex();
+    s_lock = xSemaphoreCreateRecursiveMutex();
 }
 
 void app_state_lock(void)

@@ -1,6 +1,7 @@
 #include "flashlight.h"
 
 #include "board.h"
+#include "app_state.h"
 #include "config.h"
 #include "driver/ledc.h"
 #include "esp_log.h"
@@ -21,6 +22,7 @@ static volatile bool s_ind_override;
 static void set_duty(uint8_t pct)
 {
     if (!s_ready) return;
+    if (app_state_get()->battery_shutdown) pct = 0;
     if (pct > 150) pct = 150;
     /* 0~100% 对应 PWM 0~160；100~150% 对应 160~255，保留高亮段变化 */
     uint32_t duty;

@@ -9,8 +9,8 @@
 #include "heater.h"
 #include "ui.h"
 #include "power.h"
-#include "wifi_mgr.h"
-#include "web_server.h"
+#include "power_policy.h"
+#include "flashlight.h"
 #include "fault_log.h"
 #include "esp_timer.h"
 #include "esp_log.h"
@@ -22,7 +22,6 @@ static const char *TAG = "温控";
 
 #define HEATER_CURRENT_LIMIT_A 3.1f
 #define HEATER_CURRENT_TARGET_A 2.8f
-#define HEATER_OVERVOLTAGE_V 9.8f
 #define HEATER_STUCK_CURRENT_A 0.4f
 
 static uint32_t now_ms(void)
@@ -33,7 +32,7 @@ static uint32_t now_ms(void)
 static int battery_pct_from_mv(float v)
 {
     float pct = (v * 1000.0f - BATT_EMPTY_MV) / (BATT_FULL_MV - BATT_EMPTY_MV) * 100.0f;
-    if (pct > 120) pct = 120;
+    if (pct > 100) pct = 100;
     return (int)(pct + (pct >= 0 ? 0.5f : -0.5f));
 }
 
@@ -42,7 +41,8 @@ static uint32_t s_on_since;
 static uint32_t s_temp_bad_since;
 static uint32_t s_last_ms;
 static uint32_t s_last_data_log;
-static bool s_net_off;
+static uint32_t s_network_recovery_ms;
+static bool s_last_reversed;
 static uint32_t s_ina_bad_since;
 static uint32_t s_duty_stable_since;
 static uint32_t s_p_win_ms;
@@ -57,11 +57,8 @@ static uint32_t s_heat_ina_ms;
 static bool s_heat_retest;
 static uint32_t s_heat_retest_ms;
 static uint32_t s_last_batt_log;
-static uint32_t s_deep_ms;
-static int s_deep_cnt;
 static uint32_t s_overtemp_since;
 static bool s_overtemp_shutdown_started;
-static bool s_shutdown_started;
 static bool s_est_init;
 static float s_est_vf;
 static float s_est_if;
@@ -93,7 +90,7 @@ static uint8_t s_current_cap = 100;
 static uint32_t s_current_cap_ms;
 static uint32_t s_oc_since;
 static bool s_current_limited;
-static uint32_t s_ov_since;
+static bool s_overvoltage;
 static uint32_t s_stuck_since;
 static float s_pid_i;
 static float s_pid_prev_temp;
@@ -123,6 +120,7 @@ static uint32_t s_last_power_ms;
 static uint8_t s_sudden_drop_count;
 static int s_power_cap = 100;
 static uint32_t s_power_cap_ms;
+static uint32_t s_power_ina_ms;
 static int s_direct_duty = -1;
 static float s_direct_power;
 static uint32_t s_direct_ms;
@@ -133,7 +131,7 @@ static int est_soc_from_ocv(float mv)
     static const int16_t tab[][2] = {
         { 6000, 0 }, { 6300, 3 }, { 6500, 8 }, { 6700, 15 },
         { 6900, 24 }, { 7100, 35 }, { 7300, 48 }, { 7500, 62 },
-        { 7700, 75 }, { 7900, 86 }, { 8100, 94 }, { 8300, 100 },
+        { 7700, 75 }, { 7900, 86 }, { 8100, 94 }, { BATT_FULL_MV, 100 },
     };
     if (mv <= tab[0][0]) return tab[0][1];
     for (int i = 1; i < (int)(sizeof(tab) / sizeof(tab[0])); i++) {
@@ -228,10 +226,51 @@ static void control_task(void *arg)
         if (elapsed == 0) elapsed = 1;
         s_last_ms = now;
 
+        /* 同一轮保护使用同一份电压、方向和有效标志。 */
+        app_state_lock();
+        bool valid_voltage = st->ina_ok;
+        float voltage = st->bus_v;
+        float power_w = st->power_w;
+        float current_a = st->current_a;
+        uint32_t ina_ms = st->ina_ms;
+        bool reversed = st->sample_reversed;
+        app_state_unlock();
+        if (must_power_off(valid_voltage, voltage, cfg)) {
+            st->battery_shutdown = true;
+            st->network_paused = true;
+            st->heater_on = st->timer_active = st->reserve_active = false;
+            st->duty = 0;
+            heater_off();
+            flashlight_indicator(false);
+            set_fault_once("电量过低");
+            power_off();
+        }
+        s_overvoltage = overvoltage_latched(s_overvoltage, valid_voltage, voltage, cfg);
+        if (s_overvoltage) {
+            st->heater_on = st->timer_active = st->reserve_active = false;
+            heater_off();
+            set_fault_once("电压异常");
+        } else if (valid_voltage && strcmp(st->fault, "电压异常") == 0) {
+            app_state_clear_fault();
+        }
+        st->network_paused = pause_network(st->network_paused, valid_voltage, voltage,
+                                           BATT_EMPTY_MV, cfg, now, &s_network_recovery_ms);
+        if (reversed != s_last_reversed) {
+            /* 方向变更前的充放电判定和估算历史不能用于新方向。 */
+            s_last_reversed = reversed;
+            s_charge_latched = s_chg_init = s_chg_tracking = s_chg_valid = false;
+            s_no_charge_since = s_est_count = s_soc_count = 0;
+            s_est_init = s_chg_probe_active = false;
+            s_est_smooth = s_direct_power = 0;
+            s_est_r = 0.15f;
+            s_est_hold_until = 0;
+            s_stuck_since = s_leak_since = 0;
+            st->remaining_valid = false;
+        }
         st->setpoint_c = cfg->setpoint_c;
         st->mode = (ctrl_mode_t)cfg->mode;
         st->hysteresis_c = cfg->hysteresis_c;
-        st->battery_pct = battery_pct_from_mv(st->bus_v);
+        st->battery_pct = battery_pct_from_mv(voltage);
         st->charge_full = (st->battery_pct >= 100 && !st->heater_on &&
                            fabsf(st->current_a) <= 0.5f);
         if (st->current_a < -0.05f) {
@@ -314,14 +353,11 @@ static void control_task(void *arg)
             s_chg_valid = false;
             st->charge_valid = false;
         }
-        /* 100% 以上仍可能在小电流涓流充电，不能仅凭百分比判定“已满”。
-           此时没有可靠的剩余容量，充满预计保持无效，界面显示 --h--m。 */
-        uint32_t batt_mv = (st->bus_v > 1.0f) ? (uint32_t)(st->bus_v * 1000.0f) : 0;
-        bool below_stop = batt_mv > 0 && batt_mv < cfg->low_stop_mv;
-        bool below_lock = batt_mv > 0 && batt_mv < cfg->low_lock_mv;
+        /* 电压阈值使用校准后的有效测量值，不用舍入后的百分比决定断电。 */
+        bool below_stop = voltage > 1.0f && voltage < cfg->low_stop_mv / 1000.0f;
+        bool below_lock = voltage > 1.0f && voltage < cfg->low_lock_mv / 1000.0f;
         st->battery_low = below_lock;
-        st->battery_critical = (batt_mv > 0 && batt_mv < cfg->shutdown_mv) ||
-                               (batt_mv > 0 && st->battery_pct <= -10);
+        st->battery_critical = voltage > 1.0f && st->battery_pct <= -10;
         if (st->battery_critical) {
             set_fault_once("电量过低");
         } else if (strcmp(st->fault, "电量过低") == 0 &&
@@ -340,37 +376,6 @@ static void control_task(void *arg)
             st->heater_on = false;
             st->timer_active = false;
             heater_off();
-        }
-        if (batt_mv > 0 && batt_mv < cfg->shutdown_mv) {
-            if (now - s_deep_ms >= 1000) {
-                s_deep_ms = now;
-                if (s_deep_cnt < 3) s_deep_cnt++;
-                if (s_deep_cnt >= 3) st->battery_shutdown = true;
-            }
-        } else {
-            s_deep_cnt = 0;
-        }
-        if (st->ina_ok && st->bus_v > 1.0f &&
-            (st->battery_pct <= 0 || st->battery_critical || st->battery_shutdown)) {
-            if (!s_net_off) {
-                s_net_off = true;
-                wifi_mgr_power_off();
-                web_server_set_enabled(false);
-            }
-        }
-        if (st->battery_shutdown && !s_shutdown_started) {
-            s_shutdown_started = true;
-            set_fault_once("电量过低");
-            st->heater_on = false;
-            heater_off();
-            st->timer_active = false;
-            ui_show_shutdown();
-            vTaskDelay(pdMS_TO_TICKS(5000));
-            power_off();
-        }
-        if (st->battery_shutdown) {
-            vTaskDelay(pdMS_TO_TICKS(1000));
-            continue;
         }
 
         if (!heater_is_ready()) {
@@ -467,28 +472,13 @@ static void control_task(void *arg)
                 app_state_clear_fault();
             }
         }
-        if (st->ina_ok && st->bus_v > HEATER_OVERVOLTAGE_V) {
-            if (s_ov_since == 0) s_ov_since = now;
-            if (now - s_ov_since > 2000) {
-                set_fault_once("电压异常");
-                st->heater_on = false;
-                st->timer_active = false;
-                heater_off();
-            }
-        } else {
-            s_ov_since = 0;
-            if (strcmp(st->fault, "电压异常") == 0 &&
-                st->ina_ok && st->bus_v < 9.3f) {
-                app_state_clear_fault();
-            }
-        }
-
-        bool blocked = st->fault[0] != '\0';
-        bool want = st->heater_on && !blocked && !st->battery_low;
+        bool blocked = s_overvoltage || st->fault[0] != '\0';
+        bool measurement_ready = reversed == cfg->current_reversed;
+        bool want = st->heater_on && !blocked && !below_stop && measurement_ready;
 
         /* 预约加热：到点重新检查全部联锁，不强制启动。 */
         if (st->reserve_active && (int32_t)(now - st->reserve_end_ms) >= 0) {
-            bool ok = !st->fault[0] && !st->battery_low && st->temp_ok &&
+            bool ok = !blocked && !below_stop && measurement_ready && st->temp_ok &&
                       !(st->charging && !cfg->allow_charge_heat);
 #if CONFIG_WANGZAI_BATT_TEMP
             ok = ok && st->batt_temp_ok && st->batt_temp_c <= (float)cfg->batt_max_c;
@@ -514,6 +504,8 @@ static void control_task(void *arg)
             ui_show_message("充电中无法加热", "断开充电后可加热");
             ESP_LOGW(TAG, "充电中，已关闭加热");
         }
+
+        want = want && st->heater_on;
 
         /* 未请求加热但电池持续有 >0.8A 放电：漏电/加热丝未关；
            持续 3 秒直接切断总电源。调试模式也保留这条安全保护。 */
@@ -652,22 +644,25 @@ static void control_task(void *arg)
 
         /* 用户设置的输出功率上限：只按放电功率计算，充电时不参与；
            优先级高于 PID/输出模式，但低于过流/故障保护。 */
-        if (cfg->power_limit_w > 0 && st->ina_ok && want && duty > 0 &&
-            st->current_a > 0.05f) {
-            float limit = (float)cfg->power_limit_w;
-            if (st->power_w > limit) {
-                int target = (int)((float)duty * limit / st->power_w);
-                if (target < 5) target = 5;
-                if (target < s_power_cap) s_power_cap = target;
-                s_power_cap_ms = now;
-                s_no_current_grace = now + 5000;
-            } else if (st->power_w < limit - 0.3f && s_power_cap < 100 &&
-                       now - s_power_cap_ms > 700U) {
-                /* 没到限制就继续往上贴，避免 10W 限制只跑 8W。 */
-                s_power_cap += (s_power_cap < 95) ? 2 : 1;
-                if (s_power_cap > 100) s_power_cap = 100;
-                s_power_cap_ms = now;
-                s_no_current_grace = now + 5000;
+        if (cfg->power_limit_w > 0 && valid_voltage && want && current_a > 0.05f &&
+            (duty > 0 || s_duty_last > 0)) {
+            /* 一帧 INA 数据只调一次。传感器更新慢于温控任务。 */
+            if (ina_ms != s_power_ina_ms) {
+                s_power_ina_ms = ina_ms;
+                float limit = (float)cfg->power_limit_w;
+                if (power_w > limit) {
+                    int applied = s_duty_last ? s_duty_last : duty;
+                    int target = (int)(applied * limit / power_w);
+                    if (target < 5) target = 5;
+                    if (target < s_power_cap) s_power_cap = target;
+                    s_power_cap_ms = now;
+                    s_no_current_grace = now + 5000;
+                } else if (power_w < limit - 0.3f && s_power_cap < 100 &&
+                           now - s_power_cap_ms > 700U) {
+                    s_power_cap += (s_power_cap < 95) ? 2 : 1;
+                    s_power_cap_ms = now;
+                    s_no_current_grace = now + 5000;
+                }
             }
             if (s_power_cap < duty) duty = (uint8_t)s_power_cap;
         } else {
@@ -687,6 +682,9 @@ static void control_task(void *arg)
                     s_duty_applied -= (s_duty_applied - duty > step) ? step : (s_duty_applied - duty);
                 }
             }
+            /* 正常调温缓变，保护降档立即生效。 */
+            if (s_duty_applied > s_current_cap) s_duty_applied = s_current_cap;
+            if (s_duty_applied > s_power_cap) s_duty_applied = s_power_cap;
             duty = (uint8_t)s_duty_applied;
         } else {
             s_duty_applied = duty;
@@ -696,7 +694,7 @@ static void control_task(void *arg)
         /* 直驱供电：只通过加热 PWM 调节电池根部净功率，不是物理旁路。
            模式1目标0W（允许±0.5W，最高1W）；模式2目标负功率慢充。 */
         bool direct_active = cfg->direct_mode > 0 && cfg->allow_charge_heat &&
-                             st->charging && st->heater_on && !blocked &&
+                             st->charging && want &&
                              st->temp_ok && st->temp_c < st->setpoint_c - 0.3f;
         st->direct_active = direct_active;
         st->direct_target_w = cfg->direct_mode == 1 ? 0.0f : -(float)cfg->direct_charge_w;
@@ -897,6 +895,10 @@ static void control_task(void *arg)
             if (s_heat_retest && (now - s_heat_retest_ms) < 2000U) duty = 0;
         }
 
+        /* 在写 PWM 前复核联锁，避免 PID 或直驱延续上次的输出。 */
+        if (!want || !st->heater_on || st->fault[0] || st->sample_reversed != cfg->current_reversed) {
+            duty = 0;
+        }
         if (duty != s_duty_last) {
             /* PID 正在爬升/回落时允许电流暂态；稳定后才做断流判断。 */
             s_no_current_grace = now + 5000;
@@ -1018,7 +1020,7 @@ static void control_task(void *arg)
             if (avg_i < 0.08f) avg_i = s_est_if;
             float ocv_mv = (s_est_vf + s_est_if * s_est_r) * 1000.0f;
             if (ocv_mv < 6000.0f) ocv_mv = 6000.0f;
-            if (ocv_mv > 8400.0f) ocv_mv = 8400.0f;
+            if (ocv_mv > BATT_FULL_MV) ocv_mv = BATT_FULL_MV;
             int soc = est_soc_from_ocv(ocv_mv);
             float t_cap = 0.0f;
             if (soc > 0 && avg_i > 0.08f) {

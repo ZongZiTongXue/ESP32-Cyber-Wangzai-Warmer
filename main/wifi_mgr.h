@@ -8,6 +8,7 @@ extern "C" {
 #endif
 
 void wifi_mgr_init(void);
+void wifi_mgr_apply_tx_power(void);
 /* 网络模块是否已经初始化完成：屏幕比网络先启动，这期间禁止碰 WiFi 接口 */
 bool wifi_mgr_ready(void);
 void wifi_mgr_start_sntp(void);
@@ -17,7 +18,7 @@ void wifi_mgr_enter_provisioning(void);
 void wifi_mgr_force_ap(void);
 void wifi_mgr_connect_or_ap(void);
 void wifi_mgr_exit_provisioning(void);
-void wifi_mgr_power_off(void);
+void wifi_mgr_service_power(void);
 bool wifi_mgr_is_provisioning(void);
 bool wifi_mgr_connect(const char *ssid, const char *pass);
 void wifi_mgr_forget(void);

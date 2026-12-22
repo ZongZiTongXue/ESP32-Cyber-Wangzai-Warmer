@@ -26,6 +26,7 @@
 #include "control.h"
 #include "log_capture.h"
 #include "power.h"
+#include "power_policy.h"
 #include "flashlight.h"
 #include "fault_log.h"
 #include "reset_log.h"
@@ -117,6 +118,14 @@ void app_main(void)
     bool k1_long = false;
     int low_ms = 0;
     for (int i = 0; i < 16; i++) {
+        /* 首次有效采样已欠压时，不进入按键、联网和加热流程。 */
+        app_state_t *st = app_state_get();
+        if (must_power_off(st->ina_ok, st->bus_v, config_get())) {
+            st->battery_shutdown = true;
+            ESP_LOGW(TAG, "开机低压 %.3fV，直接关机", st->bus_v);
+            power_off();
+            return;
+        }
         if (gpio_get_level(PIN_KEY1) == 0) {
             low_ms += 50;
             if (low_ms >= 650) k1_long = true;
@@ -134,9 +143,16 @@ void app_main(void)
        不再等下面的网页/云端/WiFi 初始化（启动扫描要 1–3 秒）。
        网络初始化期间按键里凡是碰 WiFi 的动作都会被挡掉。 */
     control_start();
+    if (app_state_get()->battery_shutdown) return;
     ui_task_start();
     ESP_LOGI(TAG, "阶段：屏幕循环已启动");
 
+    /* 低电开机时连网络任务都不启动。恢复后按原配网记录启动，不补执行旧的长按。 */
+    while (app_state_get()->network_paused) {
+        k1_long = false;
+        if (app_state_get()->battery_shutdown) return;
+        vTaskDelay(pdMS_TO_TICKS(200));
+    }
     ESP_LOGI(TAG, "阶段：初始化网页");
     web_server_init();
     ESP_LOGI(TAG, "阶段：初始化云端");
@@ -145,7 +161,7 @@ void app_main(void)
     wifi_mgr_init();
     ESP_LOGI(TAG, "阶段：网络就绪");
 
-    if (k1_long) {
+    if (k1_long && !app_state_get()->network_paused) {
         ESP_LOGW(TAG, "K1 长按：强制进入网页后台");
         wifi_mgr_force_ap();
     }

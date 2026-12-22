@@ -27,7 +27,7 @@
 #define INA219_ADDR        0x40
 
 #define BATT_CELLS         2
-#define BATT_FULL_MV       8300
+#define BATT_FULL_MV       8400
 #define BATT_EMPTY_MV      6300
 #define BATT_CAPACITY_MAH  5200
 

@@ -3,6 +3,24 @@
   const W = window.WZ;
   const $ = W.$;
 
+  function numberField(id, title, value, min, max, unit, step = 1) {
+    return `<div class="adv-field">
+      <label for="${id}">${title}<small>${min} – ${max} ${unit}</small></label>
+      <div class="adv-number"><input id="${id}" class="input" type="number" required
+        min="${min}" max="${max}" step="${step}" value="${Number(value)}"><span>${unit}</span></div>
+    </div>`;
+  }
+
+  async function saveAdvanced(payload, reset = false) {
+    const r = await W.api('/config', { method: 'PATCH', body: JSON.stringify(payload) });
+    if (!r.ok) return W.toast(r.error || (reset ? '恢复失败' : '保存失败'));
+    W.C = { ...W.C, ...payload };
+    if (W.C.setpoint > payload.max_temp) W.C.setpoint = payload.max_temp;
+    if (W.S) W.S.debug_mode = payload.debug_mode;
+    W.toast(reset ? '高级设置已恢复默认' : '高级设置已保存');
+    if (W.route === 'advanced') W.render();
+  }
+
   function renderAdvanced() {
     const S = W.S;
     const c = W.C || {};
@@ -12,7 +30,7 @@
           <div class="section-title" style="margin-top:0"><h2>高风险操作</h2><span>请先阅读并同意</span></div>
           <p class="hint" style="color:var(--danger);line-height:1.75">
             <strong>高级参数不是普通用户功能。</strong><br><br>
-            修改温度上限、允许充电时加热、改变低压保护阈值或结束策略、调整采样精度，可能导致电池过热、热失控、器件损坏、保护逻辑失效，甚至引发烫伤、火灾或其他安全风险。<br><br>
+            修改温度上限、反转采样方向、允许充电时加热、改变电压保护阈值、调整采样精度，可能导致电池过热、热失控、器件损坏、保护逻辑失效，甚至引发烫伤、火灾或其他安全风险。<br><br>
             未完成热测试、电气测试、电池测试和保护验证前，不要让设备无人看管运行。不要长期使用 55℃ 上限，也不要在未验证的情况下边充边放。<br><br>
             因修改高级参数造成的设备损坏、电池损坏、人身伤害或财产损失，由使用者自行承担。普通用户请保持默认设置并退出。
           </p>
@@ -25,32 +43,44 @@
       return;
     }
     W.view.innerHTML = `
-      <section class="card">
-        <div class="section-title" style="margin-top:0"><h2>高级设置</h2><span>高风险</span></div>
-        <p class="hint" style="color:var(--danger)">仅限调试和扩展。修改前请确认设备有人看管，并已完成热测试和电气测试。</p>
-        <div class="field" style="margin-top:12px">
-          <label>温度上限（30–55℃，普通默认 46℃）</label>
-          <input class="input" id="advMaxTemp" type="number" min="30" max="55" step="1" value="${Number(c.max_temp || 46)}">
+      <section class="card adv-panel">
+        <div class="section-title"><h2>温度保护</h2><span>高级设置</span></div>
+        <div class="adv-fields">
+          ${numberField('advMaxTemp', '目标温度上限', c.max_temp ?? 45, 30, 55, '℃')}
+          ${numberField('advBattMax', '电池温度上限', c.batt_max_c ?? 45, -15, 50, '℃')}
+          ${numberField('advChipMax', '主控温度上限', c.chip_max_c ?? 65, 40, 100, '℃')}
         </div>
-        <div class="field">
-          <label>电池加热温度上限（-15–50℃，默认 45℃）</label>
-          <input class="input" id="advBattMax" type="number" min="-15" max="50" step="1" value="${Number(c.batt_max_c ?? 45)}">
-          <p class="hint">电池温度超过该值立即停止加热并记 E11，降到“上限 −3℃”以下才解除。最高可设 50℃；无论怎么设，主温度或电池温度 &gt;53℃ 持续 3 秒都会直接断电。</p>
+        <p class="hint">电池超温立即停热（E11），低于上限 − 3℃ 才解除。主控超温持续 1 秒停热（E12），低于上限 − 5℃ 才解除。严重故障持续 15 秒会断电。</p>
+        <p class="adv-note">主温度或电池温度超过 53℃ 持续 3 秒会断电，调高目标上限也会触发。</p>
+      </section>
+      <section class="card adv-panel">
+        <div class="section-title"><h2>电压保护</h2><span>2S · 满电 8.40 V</span></div>
+        <div class="adv-fields adv-voltage">
+          ${numberField('advOvervoltage', '过压停热', c.overvoltage_mv ?? 8500, 8400, 8500, 'mV')}
+          ${numberField('advLowStop', '低压停热', c.low_stop_mv ?? 6300, 6000, 7500, 'mV')}
+          ${numberField('advLowLock', '禁止加热', c.low_lock_mv ?? 6100, 6000, 7500, 'mV')}
+          ${numberField('advShutdown', '自动关机', c.shutdown_mv ?? 6000, 6000, 7000, 'mV')}
         </div>
-        <div class="field">
-          <label>主控温度上限（40–100℃，默认 65℃）</label>
-          <input class="input" id="advChipMax" type="number" min="40" max="100" step="1" value="${Number(c.chip_max_c ?? 65)}">
-          <p class="hint">芯片温度超过该值报 E12 并停止加热；持续 15 秒直接断电，降到“上限 −5℃”以下才解除。</p>
-        </div>
-        <div class="row" style="margin-top:14px">
-          <span class="label">充电时禁止加热</span>
+        <p class="hint">超过过压线立即停热（E08），降到过压线以下 100 mV 时解除。低压停热线 ≥ 禁止线 ≥ 关机线。低于关机线时，开机也会断电。</p>
+        <p class="adv-note" id="advVoltageHint"></p>
+      </section>
+      <section class="card adv-panel">
+        <div class="section-title"><h2>Wi-Fi 发射功率</h2><span>热点与联网共用</span></div>
+        <select class="input" id="advWifiTx" aria-label="Wi-Fi 发射功率">
+          ${[20, 18, 15, 11, 5].map(dbm => `<option value="${dbm}" ${Number(c.wifi_tx_dbm ?? 20) === dbm ? 'selected' : ''}>${dbm === 20 ? '100% · 20 dBm（默认）' : dbm + ' dBm'}</option>`).join('')}
+        </select>
+        <p class="hint">100% 对应最高发射档位。实际信号取决于距离、遮挡和天线。降档后连接距离可能缩短，低电时所有档位都暂停联网。</p>
+      </section>
+      <section class="card adv-panel">
+        <div class="section-title"><h2>充电与供电</h2></div>
+        <div class="row">
+          <label class="label" for="advChargeDisable">充电时禁止加热</label>
           <label class="switch">
             <input type="checkbox" id="advChargeDisable" ${c.allow_charge_heat ? '' : 'checked'}>
             <span class="switch-track"><span class="switch-thumb"></span></span>
           </label>
         </div>
-        <p class="hint">默认开启。开启时充电中立即禁止加热；关闭后才允许充电时输出和设置直驱供电。</p>
-
+        <p class="hint">默认开启。关闭后可设置直驱供电，请先验证充电和温升表现。</p>
         <div id="advDirectWrap" ${c.allow_charge_heat ? '' : 'hidden'}>
           <div class="field">
             <label>直驱供电模式</label>
@@ -67,20 +97,17 @@
           <p class="hint">直驱只在已开启加热、温度未达到目标、正在充电时生效；温度达到目标后停止直驱，恢复普通充电。不是硬件旁路。</p>
         </div>
 
+      </section>
+      <section class="card adv-panel">
+        <div class="section-title"><h2>采样与调试</h2></div>
         <div class="field">
-          <label>低压停止加热（mV）</label>
-          <input class="input" id="advLowStop" type="number" min="4500" max="7500" step="50" value="${Number(c.low_stop_mv || 6300)}">
+          <label for="advCurrentReversed">电流采样方向</label>
+          <select class="input" id="advCurrentReversed">
+            <option value="0" ${c.current_reversed ? '' : 'selected'}>正向（默认）</option>
+            <option value="1" ${c.current_reversed ? 'selected' : ''}>反向（IN+ / IN− 接反）</option>
+          </select>
+          <p class="hint">请先停止加热。放电为正，充电为负。反向时先翻转电流，再加校准值。保存后请核对电压、电流和充电状态。</p>
         </div>
-        <div class="field">
-          <label>低压禁止加热（mV）</label>
-          <input class="input" id="advLowLock" type="number" min="4500" max="7500" step="50" value="${Number(c.low_lock_mv || 6100)}">
-        </div>
-        <div class="field">
-          <label>低压关闭系统（mV）</label>
-          <input class="input" id="advShutdown" type="number" min="4000" max="7000" step="50" value="${Number(c.shutdown_mv || 5800)}">
-        </div>
-        <p class="hint">必须满足：停止 ≥ 禁止 ≥ 关闭系统。设置过低可能损伤电池，设置过高会提前断电。</p>
-
         <div class="field">
           <label>DS18B20 采样精度/时间（1–10，默认 6）</label>
           <input class="input" id="advDsLevel" type="number" min="1" max="10" step="1" value="${Number(c.ds18b20_level || 6)}">
@@ -95,13 +122,24 @@
         </div>
         <p class="hint">开启后故障只记录不锁定，仅用于调试。正式使用必须关闭。</p>
 
-        <div class="actions">
+      </section>
+      <section class="card adv-panel">
+        <div class="adv-buttons">
           <button class="btn primary block" data-act="save-risk-settings">保存高级设置</button>
           <button class="btn block" data-act="reset-risk-settings">恢复高级默认</button>
           <button class="btn block" data-act="advanced-back">返回设置</button>
         </div>
       </section>
     `;
+    const formatVolts = mv => (mv / 1000).toFixed(3).replace(/0$/, '');
+    const updateVoltageHint = () => {
+      const limit = Math.max(6300, Number($('#advLowStop').value));
+      $('#advVoltageHint').textContent = $('#advLowStop').checkValidity()
+        ? `电压 ≤ ${formatVolts(limit)} V 暂停联网，回升至 ${formatVolts(limit + 100)} V 并保持 5 秒后恢复。`
+        : '请填写有效的低压停热线。';
+    };
+    $('#advLowStop').addEventListener('input', updateVoltageHint);
+    updateVoltageHint();
     const disable = $('#advChargeDisable');
     const directWrap = $('#advDirectWrap');
     const directMode = $('#advDirectMode');
@@ -129,9 +167,12 @@
       },
       async 'reset-risk-settings'() {
         if (!W.advUnlocked) return;
-        if (!confirm('恢复高级设置默认值？温度上限、电池加热上限、主控温度上限、边充边用、低压阈值、采样等级和调试模式都会恢复默认。')) return;
+        if (!confirm('恢复高级设置默认值？温度上限、电池加热上限、主控温度上限、边充边用、电压阈值、Wi-Fi 发射功率、电流采样方向、采样等级和调试模式都会恢复默认。')) return;
         const payload = {
-          max_temp: 46,
+          current_reversed: false,
+          overvoltage_mv: 8500,
+          wifi_tx_dbm: 20,
+          max_temp: 45,
           batt_max_c: 45,
           chip_max_c: 65,
           allow_charge_heat: false,
@@ -139,44 +180,35 @@
           direct_charge_w: 5,
           low_stop_mv: 6300,
           low_lock_mv: 6100,
-          shutdown_mv: 5800,
+          shutdown_mv: 6000,
           ds18b20_level: 6,
           debug_mode: false,
         };
-        const r = await W.api('/config', { method: 'PATCH', body: JSON.stringify(payload) });
-        if (r.ok) {
-          Object.assign(W.C, payload);
-          if (W.S) W.S.debug_mode = false;
-          W.toast('高级设置已恢复默认');
-          W.render();
-        } else {
-          W.toast('恢复失败');
-        }
+        await saveAdvanced(payload, true);
       },
       async 'save-risk-settings'() {
         if (!W.advUnlocked) {
           W.toast('请先阅读并同意风险提示');
           return;
         }
-        const maxTemp = Math.max(30, Math.min(55, Number($('#advMaxTemp').value) || 46));
-        const rawBattMax = $('#advBattMax').value;
-        let battMax = rawBattMax === '' ? 45 : Number(rawBattMax);
-        if (!Number.isFinite(battMax)) battMax = 45;
-        battMax = Math.max(-15, Math.min(50, battMax));
-        const rawChipMax = $('#advChipMax').value;
-        let chipMax = rawChipMax === '' ? 65 : Number(rawChipMax);
-        if (!Number.isFinite(chipMax)) chipMax = 65;
-        chipMax = Math.max(40, Math.min(100, chipMax));
-        let lowStop = Math.max(4500, Math.min(7500, Number($('#advLowStop').value) || 6300));
-        let lowLock = Math.max(4500, Math.min(7500, Number($('#advLowLock').value) || 6100));
-        let shutdown = Math.max(4000, Math.min(7000, Number($('#advShutdown').value) || 5800));
-        if (lowLock > lowStop) lowLock = lowStop;
-        if (shutdown > lowLock) shutdown = lowLock;
+        for (const field of W.view.querySelectorAll('input[type="number"]')) {
+          if (!field.closest('[hidden]') && !field.reportValidity()) return;
+        }
+        const lowStop = Number($('#advLowStop').value);
+        const lowLock = Number($('#advLowLock').value);
+        const shutdown = Number($('#advShutdown').value);
+        if (lowLock > lowStop || shutdown > lowLock) {
+          W.toast('请保持停止线 ≥ 禁止线 ≥ 关机线');
+          return;
+        }
         const chargeDisabled = !!($('#advChargeDisable') && $('#advChargeDisable').checked);
         const payload = {
-          max_temp: maxTemp,
-          batt_max_c: battMax,
-          chip_max_c: chipMax,
+          current_reversed: $('#advCurrentReversed').value === '1',
+          wifi_tx_dbm: Number($('#advWifiTx').value),
+          overvoltage_mv: Number($('#advOvervoltage').value),
+          max_temp: Number($('#advMaxTemp').value),
+          batt_max_c: Number($('#advBattMax').value),
+          chip_max_c: Number($('#advChipMax').value),
           allow_charge_heat: !chargeDisabled,
           direct_mode: chargeDisabled ? 0 : Math.max(0, Math.min(2, Number($('#advDirectMode').value) || 0)),
           direct_charge_w: Math.max(1, Math.min(15, Number($('#advDirectW').value) || 5)),
@@ -186,15 +218,7 @@
           shutdown_mv: shutdown,
           debug_mode: !!($('#advDebug') && $('#advDebug').checked),
         };
-        const r = await W.api('/config', { method: 'PATCH', body: JSON.stringify(payload) });
-        if (r.ok) {
-          Object.assign(W.C, payload);
-          if (W.S) W.S.debug_mode = payload.debug_mode;
-          W.toast('高级设置已保存');
-          W.render();
-        } else {
-          W.toast('保存失败');
-        }
+        await saveAdvanced(payload);
       },
     },
   });

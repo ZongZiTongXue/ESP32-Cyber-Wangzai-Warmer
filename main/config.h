@@ -7,6 +7,18 @@
 extern "C" {
 #endif
 
+#define DEFAULT_MAX_TEMP_C 45
+#define MIN_SHUTDOWN_MV 6000
+#define MIN_OVERVOLTAGE_MV 8400
+#define MAX_OVERVOLTAGE_MV 8500
+#define DEFAULT_POWER_LIMIT_W 18
+#define DEFAULT_WIFI_TX_DBM 20
+
+static inline bool wifi_tx_dbm_valid(int dbm)
+{
+    return dbm == 5 || dbm == 11 || dbm == 15 || dbm == 18 || dbm == 20;
+}
+
 typedef struct {
     char device_name[33];
 
@@ -16,7 +28,9 @@ typedef struct {
     float temp_offset_c;
     int voltage_offset_mv;
     int current_offset_ma;
+    bool current_reversed;    /* VIN- 接电池端时启用 */
     uint16_t timer_min;
+    uint16_t overvoltage_mv;  /* E08，8400..8500 mV */
     uint16_t low_stop_mv;     /* 低于此值停止加热 */
     uint16_t low_lock_mv;     /* 低于此值禁止再次加热 */
     uint16_t shutdown_mv;     /* 低于此值直接关闭系统 */
@@ -37,6 +51,7 @@ typedef struct {
 
     bool web_enabled;
     bool wifi_enabled;
+    uint8_t wifi_tx_dbm;      /* AP 与 STA 共用的发射功率上限 */
     char ssid[33];
     char pass[65];
 

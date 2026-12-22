@@ -584,4 +584,23 @@ input[type="range"] { width: 100%; accent-color: var(--accent); margin: 14px 0 4
   #view { grid-template-columns: minmax(0, 1.16fr) minmax(0, 0.84fr); }
 }
 
-
+/* 高级设置按保护对象分组。小屏让参数与输入框左右对齐。 */
+.adv-panel .section-title { margin: 0 0 14px; }
+.adv-panel .hint, .adv-note { line-height: 1.65; margin-top: 10px; }
+.adv-note { margin-bottom: 0; padding: 9px 12px; font-size: 13px; border-radius: 10px; background: var(--accent-soft); }
+.adv-fields, .adv-buttons { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.adv-voltage { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.adv-field label { display: block; font-size: 14px; font-weight: 600; }
+.adv-field small { display: block; color: var(--muted); font-weight: 400; font-size: 12px; margin: 3px 0 6px; }
+.adv-number { position: relative; }
+.adv-number input { padding-right: 38px; font-size: 16px; font-weight: 600; }
+.adv-number span { position: absolute; top: 50%; transform: translateY(-50%); right: 12px; color: var(--muted); font-size: 13px; pointer-events: none; }
+.adv-panel select { font-size: 16px; }
+.adv-panel .input { scroll-margin-top: 100px; }
+@media (max-width: 819px) {
+  .adv-fields { grid-template-columns: 1fr; }
+  .adv-field { display: grid; align-items: center; grid-template-columns: 1fr minmax(116px, 42%); gap: 8px; }
+  .adv-field small { margin-bottom: 0; }
+  .adv-buttons { grid-template-columns: 1fr 1fr; gap: 8px; }
+  .adv-buttons .primary { grid-column: 1 / -1; }
+}

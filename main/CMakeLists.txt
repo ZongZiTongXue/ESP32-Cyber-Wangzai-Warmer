@@ -35,6 +35,7 @@ idf_component_register(
         esp_http_client
         esp_websocket_client
         esp-tls
+        spi_flash
         esp_app_format
         app_update
         esp_wifi
@@ -45,8 +46,4 @@ idf_component_register(
         mbedtls
 )
 
-
-
-
-
-
+target_compile_definitions(${COMPONENT_LIB} PRIVATE WANGZAI_VERSION="${PROJECT_VER}")

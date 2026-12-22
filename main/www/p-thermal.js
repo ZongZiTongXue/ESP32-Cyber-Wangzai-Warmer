@@ -7,8 +7,9 @@
     const S = W.S;
     const C = W.C;
     const min = C ? C.min_temp : 0;
-    const max = C ? C.max_temp : 50;
+    const max = C ? C.max_temp : 45;
     const step = 1;
+    const powerLimit = Number(C?.power_limit_w ?? 18);
     const target = S ? S.setpoint : (C ? C.setpoint : 40);
     const mode = S ? S.mode : (C ? C.mode : 1);
 
@@ -54,12 +55,12 @@
       <section class="card">
         <div class="row">
           <span class="label">限制输出功率</span>
-          <strong id="powerLimitVal">${Number((C && C.power_limit_w) || 0) === 0 ? 'OFF' : Number(C.power_limit_w) + ' W'}</strong>
+          <strong id="powerLimitVal">${powerLimit === 0 ? 'OFF' : powerLimit + ' W'}</strong>
         </div>
-        <input type="range" id="powerLimitRange" min="0" max="30" step="1" value="${Number((C && C.power_limit_w) || 0)}">
+        <input type="range" id="powerLimitRange" min="0" max="30" step="1" value="${powerLimit}">
         <div class="scale"><span>OFF</span><span>30W</span></div>
         <div class="actions"><button class="btn primary block" data-act="save-power-limit">保存功率限制</button></div>
-        <p class="hint">只按放电总功率限制，充电时不计入；优先级高于 PID 和模式输出。</p>
+        <p class="hint">默认 18 W。按实测放电总功率调节，充电功率不计入。拖到最左侧可关闭限功率。</p>
       </section>
 
       <section class="card">

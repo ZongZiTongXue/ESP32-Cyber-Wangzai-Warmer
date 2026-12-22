@@ -52,7 +52,7 @@ DEVICE_UUID = "NSG-C0DE"
 DEVICE_NAME = "旺仔智能暖手罐 Pro·模拟器"
 MODEL = "Mini旺仔智能暖手罐子-C3"
 HARDWARE_REVISION = "C3-Mini-4M"
-FIRMWARE_VERSION = "3.2.6"
+FIRMWARE_VERSION = "3.2.9"
 BUILD_DATE = "Nov 17 2026"
 CATEGORY = "暖手宝"
 
@@ -324,7 +324,9 @@ DEFAULT_CONFIG = {
     "cloud_protocol": 1,
     "report_s": int(REPORT_INTERVAL_S),
     "min_temp": 0,
-    "max_temp": 50,
+    "max_temp": 45,
+    "current_reversed": False,
+    "wifi_tx_dbm": 20, "overvoltage_mv": 8500, "power_limit_w": 18, "batt_max_c": 45,
     "step_temp": 5,
     "pin_enabled": False,
     "theme": 0,
@@ -490,10 +492,10 @@ class SimDevice:
             "limits": {
                 "heater_current_limit_a": 3.1,
                 "heater_current_target_a": 2.8,
-                "battery_full_mv": 8260,
+                "battery_full_mv": 8400,
                 "battery_empty_mv": 6300,
-                "battery_shutdown_mv": 5800,
-                "overvoltage_v": 9.8,
+                "battery_shutdown_mv": 6000,
+                "overvoltage_v": self.config["overvoltage_mv"] / 1000,
                 "max_temp": int(self.config["max_temp"]),
                 "min_temp": int(self.config["min_temp"]),
                 "temp_offset_max": 10.0,

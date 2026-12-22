@@ -1,4 +1,5 @@
 #include "sensor.h"
+#include "power_policy.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -66,16 +67,21 @@ static void sensor_task(void *arg)
 
         ina219_data_t ina = { 0 };
         bool ina_ok = ina219_read(&ina);
-        bool plausible = ina_ok && ina.battery_v >= 3.0f && ina.battery_v <= 15.0f &&
+        bool reversed = cfg->current_reversed;
+        float battery_v = battery_terminal_v(ina.bus_v, ina.current_a, reversed);
+        bool plausible = ina_ok && battery_v >= 3.0f && battery_v <= 15.0f &&
                          fabsf(ina.current_a) <= 8.0f;
         if (plausible) {
             s_ina_fail = 0;
             if (!st->ina_ok) ESP_LOGI(TAG, "INA219 已恢复");
-            st->bus_v = ina.battery_v + cfg->voltage_offset_mv / 1000.0f;
-            st->current_a = ina.current_a + cfg->current_offset_ma / 1000.0f;
+            app_state_lock();
+            st->bus_v = battery_v + cfg->voltage_offset_mv / 1000.0f;
+            st->current_a = calibrated_current_a(ina.current_a, reversed, cfg->current_offset_ma);
             st->power_w = st->bus_v * st->current_a;
+            st->sample_reversed = reversed;
             st->ina_ok = true;
             st->ina_ms = (uint32_t)(esp_timer_get_time() / 1000);
+            app_state_unlock();
         } else if (++s_ina_fail >= 3) {
             /* 单次毛刺不改变显示/保护，连续异常才标记传感器失效。 */
             st->ina_ok = false;
@@ -160,11 +166,11 @@ static void sensor_task(void *arg)
         if (st->batt_temp_ok) snprintf(bbuf, sizeof(bbuf), "%.2f℃", st->batt_temp_c);
         else strlcpy(bbuf, "NC℃", sizeof(bbuf));
         ESP_LOGI(TAG, "主温度=%s 电池温度=%s 母线=%.2fV 电池=%.2fV 分流=%.2fmV 电流=%.2fA 功率=%.2fW INA=%d 调试=%d",
-                 tbuf, bbuf, ina.bus_v, ina.battery_v, ina.shunt_mv,
+                 tbuf, bbuf, ina.bus_v, battery_v, ina.shunt_mv,
                  st->current_a, st->power_w, st->ina_ok ? 1 : 0,
                  cfg->debug_mode ? 1 : 0);
 
-        vTaskDelay(pdMS_TO_TICKS(st->battery_critical ? 2000 : 200));
+        vTaskDelay(pdMS_TO_TICKS(200));
     }
 }
 

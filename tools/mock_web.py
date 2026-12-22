@@ -16,7 +16,7 @@ STATUS = {
     "timer_min": 120, "timer_active": True, "timer_left_s": 5400,
     "ssid": "ESP-ZY", "ip": "192.168.1.23", "rssi": -58, "wifi": True,
     "ap": False, "web_enabled": True, "fault": "", "uptime": 3720,
-    "device_name": "旺仔智能暖手罐 Pro", "free_heap": 240000, "version": "3.2.6",
+    "device_name": "旺仔智能暖手罐 Pro", "free_heap": 240000, "version": "3.2.9",
     "hardware_revision": "3.0.0", "chip": "ESP32-C3", "idf_version": "v6.1",
     "mac": "AC:A7:04:11:22:33", "build_date": "2026/12/13 00:20:00",
     "mem_min_free": 182000, "storage_used": 1572080, "storage_total": 1770000,
@@ -36,20 +36,20 @@ CONFIG = {
     "web_enabled": True, "wifi_enabled": True, "ssid": "ESP-ZY",
     "flash_on": False, "flash_bright": 60, "flash_sos": False,
     "cloud_protocol": 1, "has_api_key": True, "has_token": False,
-    "report_s": 5, "min_temp": 0, "max_temp": 50, "step_temp": 5,
+    "report_s": 5, "min_temp": 0, "max_temp": 45, "step_temp": 5,
     "pin_enabled": False, "theme": 0,
     "allow_charge_heat": False, "direct_mode": 0, "direct_charge_w": 5,
-    "low_stop_mv": 6300, "low_lock_mv": 6100, "shutdown_mv": 5800,
+    "low_stop_mv": 6300, "low_lock_mv": 6100, "shutdown_mv": 6000,
     "ds18b20_level": 6, "batt_capacity_mah": 5200, "timer_action": 1, "heater_sens": 3,
     "batt_max_c": 45, "chip_max_c": 65,
-    "temp_offset": 0, "voltage_offset": 0, "current_offset_ma": 0,
-    "power_limit_w": 0, "reserve_min": 30, "weather_city": "",
+    "temp_offset": 0, "voltage_offset": 0, "current_offset_ma": 0, "current_reversed": False,
+    "wifi_tx_dbm": 20, "overvoltage_mv": 8500, "power_limit_w": 18, "reserve_min": 30, "weather_city": "",
     "has_uapi_key": False,
 }
 
 FAULTS = [
     {"code": "E03", "title": "加热回路异常", "time": "2026-12-12 21:10:02", "detail": "占空比稳定时功率异常下降，连续两次检测到无充电电流。"},
-    {"code": "E11", "title": "电池温度过高", "time": "2026-12-12 20:41:55", "detail": "电池温度 47.1℃，超过 46℃ 保护阈值。"},
+    {"code": "E11", "title": "电池温度过高", "time": "2026-12-12 20:41:55", "detail": "电池温度 47.1℃，超过 45℃ 保护阈值。"},
     {"code": "E06", "title": "输出过流", "time": "2026-12-12 19:02:14", "detail": "放电电流 4.8A，超过 4.5A 限值。"},
 ]
 

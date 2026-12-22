@@ -173,7 +173,7 @@
         </div>
       </section>
 
-      <div class="section-title"><h2>系统升级</h2><span id="otaVer">v${S ? S.version : '1.0.0'}</span></div>
+      <div class="section-title"><h2>系统升级</h2><span id="otaVer">v${S ? S.version : '—'}</span></div>
       <section class="card">
         <input id="otaFile" type="file" accept=".bin" hidden>
         <div class="file-picker">
@@ -185,7 +185,7 @@
         </div>
         <div class="progress"><i id="otaProgress"></i></div>
         <div class="progress-text" id="otaPercent">等待选择固件</div>
-        <p class="hint">升级时请保持供电；完成后设备会自动重启，页面会自动刷新。</p>
+        <p class="hint">解压后选择 PCB 3.0.0 的 OTA 或同分区通用 .bin 文件。网页只更新应用，保留设备配置。请保持供电，等待自动重启。</p>
       </section>
 
       <div class="section-title"><h2>高级设置</h2><span>仅限调试/扩展</span></div>
@@ -193,14 +193,14 @@
         <div class="actions" style="margin-top:0">
           <button class="btn danger block" data-act="advanced-page">打开高级设置（有风险）</button>
         </div>
-        <p class="hint">温度上限、边充边用、低压策略、结束策略、采样精度、调试模式。普通用户请保持默认。</p>
+        <p class="hint">可调整电池与主控温度上限、过压和低压保护、Wi-Fi 发射功率、边充边用及电流采样方向。</p>
       </section>
 
       <div class="section-title"><h2>关于</h2><span>设备信息</span></div>
       <section class="card list">
         <div class="list-row"><span class="k">设备名称</span><span class="v">${esc(S && S.device_name ? S.device_name : '旺仔智能暖手罐 Pro')}</span></div>
         <div class="list-row"><span class="k">型号</span><span class="v">${esc(S && S.model ? S.model : '--')}</span></div>
-        <div class="list-row"><span class="k">固件</span><span class="v">v${S ? S.version : '3.2.6'}</span></div>
+        <div class="list-row"><span class="k">固件</span><span class="v">v${S ? S.version : '—'}</span></div>
         <div class="list-row"><span class="k">UUID</span><span class="v">${S && S.cloud ? esc(S.cloud.uuid) : '--'}</span></div>
         <div class="list-row"><span class="k">作者</span><span class="v"><a class="author-link" href="https://Wznsg.DIY.zztxa.Top" target="_blank" rel="noopener">Wznsg.DIY.zztxa.Top</a></span></div>
       </section>
@@ -486,7 +486,7 @@
         W.toast('正在关机');
       },
       async 'factory'() {
-        if (!confirm('恢复出厂设置？云凭证、WiFi、故障和重启记录都会被清除。')) return;
+        if (!confirm('恢复出厂设置？将清除云凭证、故障和重启记录，保留已保存的 WiFi 列表，电流采样恢复正向。')) return;
         if (!confirm('再次确认：此操作不可撤销，设备会重启。')) return;
         await W.api('/system/factory-reset', { method: 'POST', body: '{}' });
         W.toast('正在恢复出厂');

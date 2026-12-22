@@ -42,6 +42,8 @@ typedef struct {
     bool battery_low;
     bool battery_critical;
     bool battery_shutdown;
+    volatile bool network_paused;
+    bool sample_reversed;
     float remaining_min;
     bool remaining_valid;
     float charge_min;

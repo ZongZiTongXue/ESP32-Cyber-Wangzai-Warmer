@@ -349,6 +349,8 @@ static void home_title(char *buf, size_t len)
     default:
         if (st->fault[0]) {
             strlcpy(buf, st->fault, len);
+        } else if (st->network_paused && st->battery_pct > 0) {
+            strlcpy(buf, "低电保护，暂停联网", len);
         } else if (st->battery_pct <= 0) {
             strlcpy(buf, "严重亏电，请立即充电！", len);
         } else if (st->battery_pct <= 10) {
@@ -478,7 +480,7 @@ static void draw_home(void)
         snprintf(line, sizeof(line), "UUID：%s", st->uuid[0] ? st->uuid : "NSG-");
         u8g2_SetFont(&s_lcd, u8g2_font_wqy12_t_gb2312b);
         u8g2_DrawUTF8(&s_lcd, 4, 36, line);
-        u8g2_DrawUTF8(&s_lcd, 4, 57, "版本：v3.2.6");
+        u8g2_DrawUTF8(&s_lcd, 4, 57, "版本：v" WANGZAI_VERSION);
         break;
     case 6: {
         uint32_t phase = (now_ms() - s_content_ms) % 5000U;
@@ -587,7 +589,7 @@ static void settings_value(int idx, char *buf, size_t len)
         if (!cfg->flash_on) strlcpy(buf, "OFF", len);
         else snprintf(buf, len, "%u%%", cfg->flash_bright);
         break;
-    case 3: strlcpy(buf, cfg->web_enabled ? "开" : "关", len); break;
+    case 3: strlcpy(buf, app_state_get()->network_paused ? "暂停" : (cfg->web_enabled ? "开" : "关"), len); break;
     case 4:
         if (st->wifi_connected) strlcpy(buf, "已连接", len);
         else strlcpy(buf, "未连接", len);
@@ -638,7 +640,7 @@ static void settings_value(int idx, char *buf, size_t len)
     case 12: buf[0] = '\0'; break;
     case 13: buf[0] = '\0'; break;
     case 14: buf[0] = '\0'; break;
-    default: strlcpy(buf, "v3.2.6", len); break;
+    default: strlcpy(buf, "v" WANGZAI_VERSION, len); break;
     }
 }
 
@@ -853,7 +855,7 @@ static void draw_subpage(void)
         u8g2_SetFont(&s_lcd, u8g2_font_wqy12_t_gb2312b);
         if (s_about_page == 0) {
             u8g2_DrawUTF8(&s_lcd, 4, 30, "旺仔暖手罐 Pro");
-            u8g2_DrawUTF8(&s_lcd, 4, 46, "版本：v3.2.6");
+            u8g2_DrawUTF8(&s_lcd, 4, 46, "版本：v" WANGZAI_VERSION);
             {
                 const char *author = "作者：Wznsg.DIY.zztxa.Top";
                 int ax = marquee_x(author, 124, now_ms(), 4, false);
@@ -933,7 +935,7 @@ static void draw_subpage(void)
             snprintf(line, sizeof(line), "构建：%s", __DATE__);
             u8g2_DrawUTF8(&s_lcd, 4, 30, line);
             u8g2_DrawUTF8(&s_lcd, 4, 46, "IDF ：v6.1");
-            u8g2_DrawUTF8(&s_lcd, 4, 62, "版本：v3.2.6");
+            u8g2_DrawUTF8(&s_lcd, 4, 62, "版本：v" WANGZAI_VERSION);
         } else {
             app_state_t *st = app_state_get();
             char line[48];
@@ -1569,6 +1571,7 @@ static void handle_settings_enter(void)
     case 1: open_sub(SUB_MODE); break;
     case 2: open_sub(SUB_FLASH); break;
     case 3:
+        if (st->network_paused) { show_notice("低电暂停联网"); break; }
         cfg->web_enabled = !cfg->web_enabled;
         config_save();
         web_server_set_enabled(cfg->web_enabled);
@@ -1862,6 +1865,7 @@ static void handle_subpage(btn_event_t ev)
         s_state = UI_SETTINGS;
         break;
     case SUB_NETWORK:
+        if (st->network_paused) { show_notice("低电暂停联网"); break; }
         if (!wifi_mgr_ready()) {
             show_notice("网络正在启动");
             s_state = UI_SETTINGS;
@@ -2124,6 +2128,8 @@ static void handle_event(btn_event_t ev)
         if (ev == BTN_K2_LONG2) {
             if (st->battery_pct <= 0) {
                 flashlight_toggle(false);
+            } else if (st->network_paused) {
+                toast("低电暂停联网");
             } else if (!wifi_mgr_ready()) {
                 toast("网络正在启动");
             } else {
@@ -2186,6 +2192,11 @@ static void fault_indicator_update(void)
 #endif
     uint32_t now = now_ms();
 
+    /* 低电时保留屏幕和手动照明，退出自动指示并清空旧闪烁计时。 */
+    if (st->network_paused || st->battery_low || st->battery_critical || st->battery_shutdown ||
+        strcmp(st->fault, "电量过低") == 0) {
+        fault = warning = false;
+    }
     /* 故障要持续 300ms、警告要持续 3 秒才闪，
        避免一次采样抖动就“亮一下又灭”，让人以为设备自己乱开灯。 */
     if (fault) {

@@ -1,4 +1,5 @@
 #include "ina219.h"
+#include "power_policy.h"
 
 #include "esp_log.h"
 #include "esp_check.h"
@@ -18,7 +19,6 @@ static i2c_master_dev_handle_t s_dev;
 #define INA219_CONFIG 0x3B37
 /* Current_LSB = 100uA, R = 0.1ohm -> CAL = 4096 */
 #define INA219_CAL    4096
-#define SHUNT_OHM     0.1f
 
 static esp_err_t write_reg(uint8_t reg, uint16_t value)
 {
@@ -56,7 +56,7 @@ esp_err_t ina219_init(i2c_master_bus_handle_t bus, uint8_t addr)
     if (read_reg(REG_CONFIG, &cfg_val) == ESP_OK) {
         ESP_LOGI(TAG, "配置=0x%04X", cfg_val);
     }
-    ESP_LOGI(TAG, "标定 CAL=%d, 分流=%.3fΩ", INA219_CAL, SHUNT_OHM);
+    ESP_LOGI(TAG, "标定 CAL=%d, 分流=%.3fΩ", INA219_CAL, INA_SHUNT_OHM);
     ina219_data_t first = { 0 };
     if (ina219_read(&first)) {
         ESP_LOGI(TAG, "初始 母线=%.3fV 分流=%.2fmV 电流=%.3fA",
@@ -103,8 +103,6 @@ bool ina219_read(ina219_data_t *out)
     out->bus_v = bus_v;
     out->current_a = current;
     out->power_w = power;
-    /* 只补分流电阻压降，线损不补；反接时公式不成立 */
-    out->battery_v = bus_v + current * SHUNT_OHM;
     return true;
 }
 

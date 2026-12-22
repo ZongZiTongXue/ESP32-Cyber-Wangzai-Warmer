@@ -506,6 +506,9 @@ static cJSON *config_public_json(void)
     cJSON_AddNumberToObject(c, "current_offset_ma", cfg->current_offset_ma);
     cJSON_AddNumberToObject(c, "timer_min", cfg->timer_min);
     cJSON_AddNumberToObject(c, "power_limit_w", cfg->power_limit_w);
+    cJSON_AddNumberToObject(c, "wifi_tx_dbm", cfg->wifi_tx_dbm);
+    cJSON_AddNumberToObject(c, "overvoltage_mv", cfg->overvoltage_mv);
+    cJSON_AddNumberToObject(c, "batt_max_c", cfg->batt_max_c);
     cJSON_AddNumberToObject(c, "screen_off_s", cfg->screen_off_s);
     cJSON_AddBoolToObject(c, "rotate180", cfg->rotate180);
     cJSON_AddNumberToObject(c, "contrast", cfg->contrast);
@@ -515,6 +518,7 @@ static cJSON *config_public_json(void)
     cJSON_AddNumberToObject(c, "cloud_protocol", cfg->cloud_protocol);
     cJSON_AddNumberToObject(c, "report_s", cfg->report_s);
     cJSON_AddNumberToObject(c, "min_temp", cfg->min_temp);
+    cJSON_AddBoolToObject(c, "current_reversed", cfg->current_reversed);
     cJSON_AddNumberToObject(c, "max_temp", cfg->max_temp);
     cJSON_AddNumberToObject(c, "step_temp", cfg->step_temp);
     cJSON_AddBoolToObject(c, "pin_enabled", cfg->pin_enabled);
@@ -727,9 +731,9 @@ static void send_report(void)
     cJSON_AddNumberToObject(limits, "heater_current_target_a", 2.8);
     cJSON_AddNumberToObject(limits, "battery_full_mv", BATT_FULL_MV);
     cJSON_AddNumberToObject(limits, "battery_empty_mv", BATT_EMPTY_MV);
-    cJSON_AddNumberToObject(limits, "battery_shutdown_mv", 5800);
-    cJSON_AddNumberToObject(limits, "overvoltage_v", 9.8);
-    cJSON_AddNumberToObject(limits, "overtemp_c", 53);
+    cJSON_AddNumberToObject(limits, "battery_shutdown_mv", config_get()->shutdown_mv);
+    cJSON_AddNumberToObject(limits, "overvoltage_v", config_get()->overvoltage_mv / 1000.0);
+    cJSON_AddNumberToObject(limits, "overtemp_c", HEATER_MAX_TEMP);
     cJSON_AddNumberToObject(limits, "overtemp_shutdown_s", 3);
     cJSON_AddNumberToObject(limits, "battery_max_c", config_get()->batt_max_c);
     cJSON_AddNumberToObject(limits, "chip_max_c", config_get()->chip_max_c);

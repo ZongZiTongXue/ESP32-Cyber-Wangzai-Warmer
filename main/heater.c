@@ -7,7 +7,9 @@
 
 static bool s_on;
 static bool s_ok;
+#if PIN_HEATER_AUX >= 0
 static bool s_aux_ok;
+#endif
 
 esp_err_t heater_init(void)
 {

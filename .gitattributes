@@ -1,0 +1,2 @@
+# Embedded assets must use consistent bytes on Windows and Linux.
+main/www/* text eol=lf

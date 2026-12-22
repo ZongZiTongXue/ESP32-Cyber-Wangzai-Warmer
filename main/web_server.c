@@ -9,6 +9,8 @@
 #include "esp_timer.h"
 #include "esp_system.h"
 #include "esp_app_desc.h"
+#include "esp_flash.h"
+#include "esp_flash_partitions.h"
 #include "esp_ota_ops.h"
 #include "esp_app_format.h"
 #include "esp_image_format.h"
@@ -51,7 +53,6 @@ static void web_storage_usage(uint32_t *used, uint32_t *total)
         *used = meta.image_len;
     }
 }
-static volatile bool s_stop_req;
 static volatile uint32_t s_last_activity;
 static bool s_idle_started;
 
@@ -310,9 +311,12 @@ static cJSON *config_json(void)
     cJSON_AddNumberToObject(d, "hysteresis", cfg->hysteresis_c);
     cJSON_AddNumberToObject(d, "temp_offset", cfg->temp_offset_c);
     cJSON_AddNumberToObject(d, "voltage_offset", cfg->voltage_offset_mv);
+    cJSON_AddBoolToObject(d, "current_reversed", cfg->current_reversed);
     cJSON_AddNumberToObject(d, "current_offset_ma", cfg->current_offset_ma);
     cJSON_AddNumberToObject(d, "timer_min", cfg->timer_min);
     cJSON_AddNumberToObject(d, "power_limit_w", cfg->power_limit_w);
+    cJSON_AddNumberToObject(d, "wifi_tx_dbm", cfg->wifi_tx_dbm);
+    cJSON_AddNumberToObject(d, "overvoltage_mv", cfg->overvoltage_mv);
     cJSON_AddNumberToObject(d, "timer_action", cfg->timer_action);
     cJSON_AddNumberToObject(d, "low_stop_mv", cfg->low_stop_mv);
     cJSON_AddNumberToObject(d, "low_lock_mv", cfg->low_lock_mv);
@@ -502,7 +506,28 @@ static esp_err_t config_patch(httpd_req_t *req)
         return httpd_resp_sendstr(req, "{\"ok\":false,\"error\":\"bad json\"}");
     }
     config_t *cfg = config_get();
-    cJSON *it;
+    cJSON *tx = cJSON_GetObjectItem(root, "wifi_tx_dbm");
+    cJSON *ov = cJSON_GetObjectItem(root, "overvoltage_mv");
+    if ((tx && (!cJSON_IsNumber(tx) || tx->valueint != tx->valuedouble || !wifi_tx_dbm_valid(tx->valueint))) ||
+        (ov && (!cJSON_IsNumber(ov) || ov->valueint != ov->valuedouble ||
+                ov->valueint < MIN_OVERVOLTAGE_MV || ov->valueint > MAX_OVERVOLTAGE_MV))) {
+        cJSON_Delete(root);
+        httpd_resp_set_type(req, "application/json");
+        return httpd_resp_sendstr(req, "{\"ok\":false,\"error\":\"发射功率档位或过压阈值无效\"}");
+    }
+    cJSON *it = cJSON_GetObjectItem(root, "current_reversed");
+    if (it && (!cJSON_IsBool(it) || (cfg->current_reversed != cJSON_IsTrue(it) &&
+        (app_state_get()->heater_on || app_state_get()->duty || heater_is_on())))) {
+        cJSON_Delete(root);
+        httpd_resp_set_type(req, "application/json");
+        return httpd_resp_sendstr(req, "{\"ok\":false,\"error\":\"请先停止加热，再切换电流采样方向\"}");
+    }
+    if (it) cfg->current_reversed = cJSON_IsTrue(it);
+    if (ov) cfg->overvoltage_mv = (uint16_t)ov->valueint;
+    if (tx && cfg->wifi_tx_dbm != tx->valueint) {
+        cfg->wifi_tx_dbm = (uint8_t)tx->valueint;
+        wifi_mgr_apply_tx_power();
+    }
     if ((it = cJSON_GetObjectItem(root, "device_name")) && cJSON_IsString(it)) {
         strlcpy(cfg->device_name, it->valuestring, sizeof(cfg->device_name));
     }
@@ -552,24 +577,22 @@ static esp_err_t config_patch(httpd_req_t *req)
     }
     if ((it = cJSON_GetObjectItem(root, "low_stop_mv")) && cJSON_IsNumber(it)) {
         int v = it->valueint;
-        if (v < 4500) v = 4500;
+        if (v < MIN_SHUTDOWN_MV) v = MIN_SHUTDOWN_MV;
         if (v > 7500) v = 7500;
         cfg->low_stop_mv = (uint16_t)v;
     }
     if ((it = cJSON_GetObjectItem(root, "low_lock_mv")) && cJSON_IsNumber(it)) {
         int v = it->valueint;
-        if (v < 4500) v = 4500;
+        if (v < MIN_SHUTDOWN_MV) v = MIN_SHUTDOWN_MV;
         if (v > 7500) v = 7500;
         cfg->low_lock_mv = (uint16_t)v;
     }
     if ((it = cJSON_GetObjectItem(root, "shutdown_mv")) && cJSON_IsNumber(it)) {
         int v = it->valueint;
-        if (v < 4000) v = 4000;
+        if (v < MIN_SHUTDOWN_MV) v = MIN_SHUTDOWN_MV;
         if (v > 7000) v = 7000;
         cfg->shutdown_mv = (uint16_t)v;
     }
-    if (cfg->low_lock_mv > cfg->low_stop_mv) cfg->low_lock_mv = cfg->low_stop_mv;
-    if (cfg->shutdown_mv > cfg->low_lock_mv) cfg->shutdown_mv = cfg->low_lock_mv;
     if ((it = cJSON_GetObjectItem(root, "allow_charge_heat")) && cJSON_IsBool(it)) {
         cfg->allow_charge_heat = cJSON_IsTrue(it);
     }
@@ -652,7 +675,7 @@ static esp_err_t config_patch(httpd_req_t *req)
             wifi_mgr_enter_provisioning();
         }
     }
-    if (cfg->max_temp <= cfg->min_temp) cfg->max_temp = cfg->min_temp + 1;
+    if (cfg->min_temp < 0 || cfg->min_temp >= cfg->max_temp) cfg->min_temp = 0;
     if (cfg->step_temp <= 0) cfg->step_temp = 1;
     if (cfg->hysteresis_c < 0.1f) cfg->hysteresis_c = 0.1f;
     if (cfg->hysteresis_c > 3.0f) cfg->hysteresis_c = 3.0f;
@@ -1056,11 +1079,65 @@ static int ota_scan_tag(const uint8_t *buf, size_t len)
             tag[n++] = c;
         }
         tag[n] = '\0';
-        if (n <= plen) continue;
+        /* 分块末尾可能仅收到部分标记，在下一块与 carry 合并后再判定。 */
+        if (n <= plen || (p + n == len && n < sizeof(tag) - 1)) continue;
         if (strcmp(tag, BOARD_OTA_TAG) != 0) return -1;
         own = true;
     }
     return own ? 1 : 0;
+}
+
+typedef struct {
+    esp_image_header_t image;
+    esp_image_segment_header_t segment;
+    esp_app_desc_t app;
+} ota_prefix_t;
+_Static_assert(sizeof(ota_prefix_t) == 288, "Unexpected ESP image layout");
+
+static bool ota_read_exact(httpd_req_t *req, void *out, size_t len)
+{
+    char *dst = out;
+    int64_t last = esp_timer_get_time();
+    while (len) {
+        int n = httpd_req_recv(req, dst, len);
+        if (n == HTTPD_SOCK_ERR_TIMEOUT && esp_timer_get_time() - last < 10000000LL) continue;
+        if (n <= 0) return false;
+        last = esp_timer_get_time();
+        dst += n;
+        len -= n;
+    }
+    return true;
+}
+
+/* 仅接受本工程的应用或从地址 0 合并、分区表与当前设备一致的完整镜像。
+   先验证再擦除备用分区。引导、NVS、分区表、otadata 均不交给 esp_ota_write。 */
+static bool ota_read_prefix(httpd_req_t *req, ota_prefix_t *head, size_t *app_len, size_t capacity)
+{
+    const esp_partition_t *first = esp_partition_find_first(ESP_PARTITION_TYPE_APP,
+                                                            ESP_PARTITION_SUBTYPE_APP_OTA_0, NULL);
+    if (!first || req->content_len < sizeof(*head) || req->content_len > first->address + capacity ||
+        !ota_read_exact(req, head, sizeof(*head)) || head->image.magic != ESP_IMAGE_HEADER_MAGIC ||
+        head->image.chip_id != ESP_CHIP_ID_ESP32C3) return false;
+    *app_len = req->content_len;
+    if (head->app.magic_word != ESP_APP_DESC_MAGIC_WORD) {
+        if (*app_len < first->address + sizeof(*head) ||
+            first->address < ESP_PARTITION_TABLE_OFFSET + ESP_PARTITION_TABLE_MAX_LEN) return false;
+        uint8_t input[512], local[512];
+        for (size_t pos = sizeof(*head); pos < first->address;) {
+            size_t end = pos < ESP_PARTITION_TABLE_OFFSET ? ESP_PARTITION_TABLE_OFFSET : first->address;
+            size_t n = end - pos < sizeof(input) ? end - pos : sizeof(input);
+            if (!ota_read_exact(req, input, n)) return false;
+            if (pos >= ESP_PARTITION_TABLE_OFFSET && pos < ESP_PARTITION_TABLE_OFFSET + ESP_PARTITION_TABLE_MAX_LEN) {
+                if (esp_flash_read(NULL, local, pos, n) != ESP_OK || memcmp(input, local, n)) return false;
+            }
+            pos += n;
+        }
+        *app_len -= first->address;
+        if (!ota_read_exact(req, head, sizeof(*head))) return false;
+    }
+    return *app_len <= capacity && head->image.magic == ESP_IMAGE_HEADER_MAGIC &&
+           head->image.chip_id == ESP_CHIP_ID_ESP32C3 && head->app.magic_word == ESP_APP_DESC_MAGIC_WORD &&
+           strncmp(head->app.project_name, esp_app_get_description()->project_name, sizeof(head->app.project_name)) == 0;
 }
 
 static esp_err_t ota_post(httpd_req_t *req)
@@ -1069,74 +1146,36 @@ static esp_err_t ota_post(httpd_req_t *req)
     stop_heater_before_restart();
     const esp_partition_t *part = esp_ota_get_next_update_partition(NULL);
     if (!part) return httpd_resp_send_500(req);
-
+    if (app_state_get()->network_paused) return ota_reject(req, "低电禁止升级");
+    ota_prefix_t head;
+    size_t app_len;
+    if (!ota_read_prefix(req, &head, &app_len, part->size)) {
+        return ota_reject(req, "固件不完整，或芯片、工程、分区布局不匹配");
+    }
     esp_ota_handle_t handle;
-    if (esp_ota_begin(part, OTA_SIZE_UNKNOWN, &handle) != ESP_OK) {
-        return httpd_resp_send_500(req);
-    }
-
-    /* 先读镜像头，拒绝把 S3 固件传到 C3（或反过来） */
-    esp_image_header_t hdr;
-    int hdr_got = 0;
-    int64_t last_rx = esp_timer_get_time();
-    while (hdr_got < (int)sizeof(hdr) && hdr_got < req->content_len) {
-        int n = httpd_req_recv(req, (char *)&hdr + hdr_got,
-                               (sizeof(hdr) - hdr_got) < (size_t)(req->content_len - hdr_got)
-                               ? (sizeof(hdr) - hdr_got) : (req->content_len - hdr_got));
-        if (n <= 0) {
-            if (n == HTTPD_SOCK_ERR_TIMEOUT && esp_timer_get_time() - last_rx < 10000000LL) continue;
-            esp_ota_abort(handle);
-            return ota_reject(req, "固件头部读取失败");
-        }
-        last_rx = esp_timer_get_time();
-        hdr_got += n;
-    }
-
-    if (hdr_got != (int)sizeof(hdr) || hdr.magic != ESP_IMAGE_HEADER_MAGIC) {
-        esp_ota_abort(handle);
-        return ota_reject(req, "不是有效的 ESP32 固件");
-    }
-
-#if CONFIG_IDF_TARGET_ESP32S3
-    const esp_chip_id_t expected_chip = ESP_CHIP_ID_ESP32S3;
-    const char *expected_name = "ESP32-S3";
-#else
-    const esp_chip_id_t expected_chip = ESP_CHIP_ID_ESP32C3;
-    const char *expected_name = "ESP32-C3";
-#endif
-    if (hdr.chip_id != expected_chip) {
-        char msg[96];
-        snprintf(msg, sizeof(msg), "固件芯片不匹配：设备是 %s，文件 chip_id=%u",
-                 expected_name, (unsigned)hdr.chip_id);
-        esp_ota_abort(handle);
-        return ota_reject(req, msg);
-    }
-
-    if (esp_ota_write(handle, &hdr, sizeof(hdr)) != ESP_OK) {
+    if (esp_ota_begin(part, app_len, &handle) != ESP_OK) return httpd_resp_send_500(req);
+    if (esp_ota_write(handle, &head, sizeof(head)) != ESP_OK) {
         esp_ota_abort(handle);
         return httpd_resp_send_500(req);
     }
-    int total = hdr_got;
-    int remaining = req->content_len - hdr_got;
-
-    char buf[2048];
+    int total = sizeof(head);
+    int remaining = app_len - sizeof(head);
+    char buf[1024];
     char carry[64];
     size_t carry_len = 0;
     bool tag_ok = false;
     while (remaining > 0) {
-        int n = httpd_req_recv(req, buf, remaining > (int)sizeof(buf) ? sizeof(buf) : remaining);
-        if (n <= 0) {
-            if (n == HTTPD_SOCK_ERR_TIMEOUT && esp_timer_get_time() - last_rx < 10000000LL) continue;
+        size_t n = remaining > (int)sizeof(buf) ? sizeof(buf) : (size_t)remaining;
+        if (app_state_get()->network_paused || !ota_read_exact(req, buf, n)) {
             esp_ota_abort(handle);
-            return httpd_resp_send_500(req);
+            return ota_reject(req, "低电或传输中断，已停止升级");
         }
-        last_rx = esp_timer_get_time();
         if (esp_ota_write(handle, buf, n) != ESP_OK) {
             esp_ota_abort(handle);
             return httpd_resp_send_500(req);
         }
 
-        /* 流式扫描板型标记；标记可能跨两个 2048 字节块。 */
+        /* 流式扫描板型标记；标记可能跨两个接收块。 */
         if (!tag_ok) {
             uint8_t scan[sizeof(carry) + sizeof(buf)];
             memcpy(scan, carry, carry_len);
@@ -1164,7 +1203,14 @@ static esp_err_t ota_post(httpd_req_t *req)
         return ota_reject(req, "固件缺少板型标识，已拒绝升级");
     }
 
-    if (esp_ota_end(handle) != ESP_OK || esp_ota_set_boot_partition(part) != ESP_OK) {
+    esp_partition_pos_t pos = { .offset = part->address, .size = part->size };
+    esp_image_metadata_t meta;
+    if (esp_ota_end(handle) != ESP_OK ||
+        esp_image_verify(ESP_IMAGE_VERIFY_SILENT, &pos, &meta) != ESP_OK || meta.image_len != app_len) {
+        return ota_reject(req, "应用镜像长度或校验错误，未切换启动分区");
+    }
+    if (app_state_get()->network_paused) return ota_reject(req, "低电，未切换启动分区");
+    if (esp_ota_set_boot_partition(part) != ESP_OK) {
         return httpd_resp_send_500(req);
     }
     ESP_LOGI(TAG, "升级完成：%d 字节", total);
@@ -1394,25 +1440,15 @@ static void web_idle_task(void *arg)
 {
     (void)arg;
     while (1) {
-        vTaskDelay(pdMS_TO_TICKS(5000));
-        if (s_stop_req) {
-            s_stop_req = false;
-            if (s_server) {
-                httpd_stop(s_server);
-                s_server = NULL;
-                ESP_LOGW(TAG, "网页后台已关闭");
-            }
-        }
-        /* 网页后台保持可用：不再因为几十秒无访问就自动关闭。
-           低电/用户主动关闭时才停止。 */
+        vTaskDelay(pdMS_TO_TICKS(200));
+        wifi_mgr_service_power();
         (void)s_last_activity;
     }
 }
 
 static void start_server(void)
 {
-    if (s_server) return;
-    s_stop_req = false;
+    if (s_server || app_state_get()->network_paused) return;
     httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
     cfg.max_uri_handlers = sizeof(URIS) / sizeof(URIS[0]);
     cfg.stack_size = 8192;
@@ -1471,7 +1507,7 @@ void web_server_set_enabled(bool enabled)
 
 void web_server_on_network(bool up)
 {
-    if (!up) return;
+    if (!up || app_state_get()->network_paused) return;
     /* 配网/联网成功后直接启动，避免默认关闭导致浏览器打不开 IP。
        用户仍可在设置页主动关闭。 */
     config_t *cfg = config_get();

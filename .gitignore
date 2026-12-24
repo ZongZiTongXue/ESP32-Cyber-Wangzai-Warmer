@@ -92,3 +92,10 @@ desktop.ini
 .env.*
 *.key
 *.pem
+
+# 本地未公开旧版 PCB 引脚配置
+main/board_legacy_local.h
+
+# 临时多板型构建与本地发布包
+build_*/
+release_*/

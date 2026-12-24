@@ -27,9 +27,10 @@ static void cfg_unlock(void)
 static void set_defaults(void)
 {
     memset(&s_cfg, 0, sizeof(s_cfg));
-    strlcpy(s_cfg.device_name, "旺仔智能暖手罐 Pro", sizeof(s_cfg.device_name));
+    strlcpy(s_cfg.device_name, "旺仔暖手罐 Pro", sizeof(s_cfg.device_name));
     strlcpy(s_cfg.boot_line1, "暖意正在路上", sizeof(s_cfg.boot_line1));
     strlcpy(s_cfg.boot_line2, "准备好暖和了吗", sizeof(s_cfg.boot_line2));
+    strlcpy(s_cfg.screen_title, "旺仔暖手罐 Pro", sizeof(s_cfg.screen_title));
     s_cfg.setpoint_c = 40.0f;
     s_cfg.mode = 2;          /* 出厂默认智控 */
     s_cfg.hysteresis_c = 0.5f;
@@ -100,8 +101,12 @@ void config_init(void)
     }
     set_defaults();
     config_load();
-    if (strcmp(s_cfg.device_name, "旺仔暖手罐") == 0 || s_cfg.device_name[0] == '\0') {
-        strlcpy(s_cfg.device_name, "旺仔智能暖手罐 Pro", sizeof(s_cfg.device_name));
+    if (strcmp(s_cfg.device_name, "旺仔暖手罐") == 0 || strcmp(s_cfg.device_name, "旺仔智能暖手罐 Pro") == 0 || s_cfg.device_name[0] == '\0') {
+        strlcpy(s_cfg.device_name, "旺仔暖手罐 Pro", sizeof(s_cfg.device_name));
+        config_save();
+    }
+    if (s_cfg.screen_title[0] == '\0') {
+        strlcpy(s_cfg.screen_title, "旺仔暖手罐 Pro", sizeof(s_cfg.screen_title));
         config_save();
     }
 }

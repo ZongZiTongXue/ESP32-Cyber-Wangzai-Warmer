@@ -16,7 +16,7 @@ STATUS = {
     "timer_min": 120, "timer_active": True, "timer_left_s": 5400,
     "ssid": "ESP-ZY", "ip": "192.168.1.23", "rssi": -58, "wifi": True,
     "ap": False, "web_enabled": True, "fault": "", "uptime": 3720,
-    "device_name": "旺仔智能暖手罐 Pro", "free_heap": 240000, "version": "3.3.1",
+    "device_name": "旺仔暖手罐 Pro", "free_heap": 240000, "version": "3.3.2",
     "hardware_revision": "3.0.0", "chip": "ESP32-C3", "idf_version": "v6.1",
     "mac": "AC:A7:04:11:22:33", "build_date": "2026/12/13 00:20:00",
     "mem_min_free": 182000, "storage_used": 1572080, "storage_total": 1770000,
@@ -31,7 +31,7 @@ STATUS = {
 }
 
 CONFIG = {
-    "device_name": "旺仔智能暖手罐 Pro", "setpoint": 45, "mode": 1, "hysteresis": 0.5,
+    "device_name": "旺仔暖手罐 Pro", "setpoint": 45, "mode": 1, "hysteresis": 0.5,
     "timer_min": 120, "screen_off": 0, "rotate": False, "contrast": 128,
     "web_enabled": True, "wifi_enabled": True, "ssid": "ESP-ZY",
     "flash_on": False, "flash_bright": 60, "flash_sos": False,
@@ -107,7 +107,7 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/v1/logs":
                 lines = "\n".join([
                     "I (3120) 主控: 阶段：加热已关闭",
-                    "I (3122) 主控: 阶段：配置已加载（名称=旺仔智能暖手罐 Pro，设定=45.0）",
+                    "I (3122) 主控: 阶段：配置已加载（名称=旺仔暖手罐 Pro，设定=45.0）",
                     "I (3130) 总线: 发现设备 0x3C",
                     "I (3131) 总线: 发现设备 0x40",
                     "I (3140) 主控: 阶段：DS18B20 ESP_OK",

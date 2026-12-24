@@ -1,5 +1,11 @@
 #pragma once
 
+#include "sdkconfig.h"
+#define WANGZAI_HAS_BATT_TEMP (CONFIG_WANGZAI_BATT_TEMP && !CONFIG_WANGZAI_BOARD_PCB_2_5_6)
+
+#if CONFIG_WANGZAI_BOARD_PCB_2_5_6
+#include "board_legacy_local.h"
+#else
 #include "driver/gpio.h"
 
 /* ESP32-C3 SuperMini / C3-Mini，4MB Flash，新版 PCB */
@@ -33,3 +39,4 @@
 
 #define HEATER_MAX_TEMP    53.0f
 #define HEATER_MIN_MV      6300
+#endif

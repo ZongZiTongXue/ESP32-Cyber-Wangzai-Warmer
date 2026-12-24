@@ -89,7 +89,7 @@ const char *fault_code_name(const char *title)
     if (strcmp(title, "加热失控") == 0) return "E 07";
     if (strcmp(title, "电压异常") == 0) return "E 08";
     if (strcmp(title, "加热驱动异常") == 0) return "E 09";
-#if CONFIG_WANGZAI_BATT_TEMP
+#if WANGZAI_HAS_BATT_TEMP
     if (strcmp(title, "电池温度传感器异常") == 0) return "E 10";
     if (strcmp(title, "电池温度过高") == 0) return "E 11";
 #endif
@@ -112,7 +112,7 @@ const char *fault_cause_text(const char *title, bool interrupted)
     if (strcmp(title, "加热失控") == 0) return "关断后仍有电流，可能MOS击穿或加热回路短路";
     if (strcmp(title, "电压异常") == 0) return "电池电压过高或电压采样异常";
     if (strcmp(title, "加热驱动异常") == 0) return "加热PWM初始化失败，可能GPIO或LEDC冲突";
-#if CONFIG_WANGZAI_BATT_TEMP
+#if WANGZAI_HAS_BATT_TEMP
     if (strcmp(title, "电池温度传感器异常") == 0) return "电池温度传感器断线、短路或CRC异常";
     if (strcmp(title, "电池温度过高") == 0) return "电池温度超过设定上限，已禁止加热";
 #endif

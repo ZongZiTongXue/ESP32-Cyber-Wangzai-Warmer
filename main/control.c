@@ -189,7 +189,7 @@ static bool fault_is_severe(const char *fault)
            strcmp(fault, "电压异常") == 0 ||
            strcmp(fault, "加热驱动异常") == 0 ||
            strcmp(fault, "主控温度过高") == 0
-#if CONFIG_WANGZAI_BATT_TEMP
+#if WANGZAI_HAS_BATT_TEMP
            || strcmp(fault, "电池温度过高") == 0
 #endif
            ;
@@ -225,7 +225,7 @@ static bool boot_heat_allowed(const app_state_t *st, const config_t *cfg, uint32
         (!cfg->allow_charge_heat && (st->charging || st->current_a < -0.05f)) ||
         !st->temp_ok || st->temp_c >= HEATER_MAX_TEMP || cfg->setpoint_c > HEATER_MAX_TEMP ||
         !st->chip_temp_ok || st->chip_temp_c >= cfg->chip_max_c) return false;
-#if CONFIG_WANGZAI_BATT_TEMP
+#if WANGZAI_HAS_BATT_TEMP
     if (!st->batt_temp_ok || st->batt_temp_c >= cfg->batt_max_c) return false;
 #endif
     return true;
@@ -406,7 +406,7 @@ static void control_task(void *arg)
         /* 过温硬保护：主温度或电池温度 >53℃ 持续 3 秒 → 直接断电。
            电池温度平时由可配置的 batt_max_c（默认 45℃）先停加热。 */
         bool main_over = st->temp_ok && st->temp_c > HEATER_MAX_TEMP;
-#if CONFIG_WANGZAI_BATT_TEMP
+#if WANGZAI_HAS_BATT_TEMP
         bool batt_over = st->batt_temp_ok && st->batt_temp_c > HEATER_MAX_TEMP;
 #else
         bool batt_over = false;
@@ -445,7 +445,7 @@ static void control_task(void *arg)
             s_ina_bad_since = 0;
             st->ina_ignored = false;
         }
-#if CONFIG_WANGZAI_BATT_TEMP
+#if WANGZAI_HAS_BATT_TEMP
         if (st->batt_temp_ok) {
             s_batt_bad_since = 0;
             int batt_limit = cfg->batt_max_c;
@@ -513,7 +513,7 @@ static void control_task(void *arg)
         if (st->reserve_active && (int32_t)(now - st->reserve_end_ms) >= 0) {
             bool ok = !blocked && !below_stop && measurement_ready && st->temp_ok &&
                       !(st->charging && !cfg->allow_charge_heat);
-#if CONFIG_WANGZAI_BATT_TEMP
+#if WANGZAI_HAS_BATT_TEMP
             ok = ok && st->batt_temp_ok && st->batt_temp_c <= (float)cfg->batt_max_c;
 #endif
             st->reserve_active = false;

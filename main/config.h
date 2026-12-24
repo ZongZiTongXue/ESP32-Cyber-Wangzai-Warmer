@@ -21,7 +21,7 @@ static inline bool wifi_tx_dbm_valid(int dbm)
 
 typedef struct {
     char device_name[33];
-    char screen_title[65];    /* 空白跟随设备名称 */
+    char screen_title[65];    /* 屏幕标题，默认使用旺仔暖手罐 Pro */
     char boot_line1[65];
     char boot_line2[65];
     bool auto_heat;           /* 仅冷上电，在首轮联锁后尝试一次 */

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-旺仔智能暖手罐 Pro · SH 云平台硬件模拟器
+旺仔暖手罐 Pro · SH 云平台硬件模拟器
 
 用法：
     python tools/sh_cloud_sim.py
@@ -49,10 +49,10 @@ WS_URL = "wss://shwssp.xiaozhimcp.top/xiaozhi/shwssp/device"
 
 # UUID 前缀固定 NSG-，后面 4 位大写十六进制
 DEVICE_UUID = "NSG-C0DE"
-DEVICE_NAME = "旺仔智能暖手罐 Pro·模拟器"
+DEVICE_NAME = "旺仔暖手罐 Pro·模拟器"
 MODEL = "Mini旺仔智能暖手罐子-C3"
 HARDWARE_REVISION = "C3-Mini-4M"
-FIRMWARE_VERSION = "3.3.1"
+FIRMWARE_VERSION = "3.3.2"
 BUILD_DATE = "Nov 17 2026"
 CATEGORY = "暖手宝"
 
@@ -848,7 +848,7 @@ def run_ws(ticket, device):
 
 def main():
     logger.info("=" * 72)
-    logger.info("旺仔智能暖手罐 Pro · SH 云平台模拟器启动")
+    logger.info("旺仔暖手罐 Pro · SH 云平台模拟器启动")
     logger.info("API_KEY=%s", ("***" if API_KEY else "(空)"))
     logger.info("UUID=%s name=%s", DEVICE_UUID, DEVICE_NAME)
     logger.info("日志文件：%s", LOG_FILE)

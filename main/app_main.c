@@ -90,7 +90,7 @@ void app_main(void)
     esp_err_t ds_err = ds18b20_init(PIN_DS18B20);
     ESP_LOGI(TAG, "阶段：主 DS18B20 %s，ROM %s", esp_err_to_name(ds_err),
              ds18b20_present() ? "校验通过" : "无响应/接线异常");
-#if CONFIG_WANGZAI_BATT_TEMP
+#if WANGZAI_HAS_BATT_TEMP
     esp_err_t bt_err = ds18b20_config_gpio(PIN_BATT_TEMP);
     ESP_LOGI(TAG, "阶段：电池 DS18B20 GPIO%d %s，ROM %s", PIN_BATT_TEMP,
              esp_err_to_name(bt_err),

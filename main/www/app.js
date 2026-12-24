@@ -114,7 +114,7 @@ function applyTheme(theme) {
 
 function applyChrome() {
   if (!S) return;
-  $('#deviceName').textContent = S.device_name || '旺仔智能暖手罐 Pro';
+  $('#deviceName').textContent = S.device_name || '旺仔暖手罐 Pro';
   const dot = $('#netDot');
   const cloudOnline = S.wifi && S.cloud && S.cloud.state === 6;
   if (cloudOnline) {
@@ -599,6 +599,79 @@ const WZ = window.WZ = {
   page(name, def) { WZ.pages[name] = def; },
   openWifiModal,
 };
+
+/* ---------- 自绘下拉控件 ---------- */
+function closeCustomSelects(except) {
+  document.querySelectorAll('.custom-select.is-open').forEach(box => {
+    if (box !== except) {
+      box.classList.remove('is-open');
+      const trigger = box.querySelector('[data-custom-select-trigger]');
+      const menu = box.querySelector('.custom-select-menu');
+      if (trigger) trigger.setAttribute('aria-expanded', 'false');
+      if (menu) menu.hidden = true;
+    }
+  });
+}
+function toggleCustomSelect(trigger) {
+  const box = trigger.closest('.custom-select');
+  if (!box) return;
+  const menu = box.querySelector('.custom-select-menu');
+  const open = !box.classList.contains('is-open');
+  closeCustomSelects(open ? box : null);
+  box.classList.toggle('is-open', open);
+  trigger.setAttribute('aria-expanded', String(open));
+  if (menu) menu.hidden = !open;
+  if (open) {
+    const selected = box.querySelector('.custom-select-option.selected') || box.querySelector('.custom-select-option');
+    if (selected) selected.scrollIntoView({ block: 'nearest' });
+  }
+}
+function chooseCustomSelect(option) {
+  const id = option.dataset.customSelectOption;
+  const box = option.closest('.custom-select');
+  const input = id && document.getElementById(id);
+  const triggerValue = id && document.getElementById(id + 'Value');
+  if (!box || !input || !triggerValue) return;
+  input.value = option.dataset.value ?? '';
+  triggerValue.textContent = option.textContent.trim();
+  box.querySelectorAll('.custom-select-option').forEach(item => {
+    const selected = item === option;
+    item.classList.toggle('selected', selected);
+    item.setAttribute('aria-selected', String(selected));
+  });
+  closeCustomSelects();
+  input.dispatchEvent(new Event('change', { bubbles: true }));
+}
+document.addEventListener('click', (e) => {
+  const trigger = e.target.closest('[data-custom-select-trigger]');
+  if (trigger) { e.preventDefault(); toggleCustomSelect(trigger); return; }
+  const option = e.target.closest('[data-custom-select-option]');
+  if (option) { e.preventDefault(); chooseCustomSelect(option); return; }
+  if (!e.target.closest('.custom-select')) closeCustomSelects();
+});
+document.addEventListener('keydown', (e) => {
+  const trigger = e.target.closest('[data-custom-select-trigger]');
+  const box = trigger && e.target.closest('.custom-select');
+  if (!trigger || !box) return;
+  const options = [...box.querySelectorAll('.custom-select-option')];
+  if (!options.length) return;
+  const current = Math.max(0, options.findIndex(item => item.classList.contains('selected')));
+  let next = current;
+  if (e.key === 'ArrowDown') next = Math.min(options.length - 1, current + 1);
+  else if (e.key === 'ArrowUp') next = Math.max(0, current - 1);
+  else if (e.key === 'Home') next = 0;
+  else if (e.key === 'End') next = options.length - 1;
+  else if (e.key === 'Escape') { closeCustomSelects(); return; }
+  else if (e.key === 'Enter' || e.key === ' ') {
+    e.preventDefault();
+    if (box.classList.contains('is-open')) chooseCustomSelect(options[current]);
+    else toggleCustomSelect(trigger);
+    return;
+  } else return;
+  e.preventDefault();
+  if (!box.classList.contains('is-open')) toggleCustomSelect(trigger);
+  options[next].focus();
+});
 
 /* ---------- 事件分发 ---------- */
 

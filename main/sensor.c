@@ -108,7 +108,7 @@ static void sensor_task(void *arg)
            传感器拔掉后总线悬空，单靠温度 CRC 偶尔也能凑出 39℃ 之类的假读数。 */
         bool main_present = ds18b20_present();
         bool main_conv = main_present && ds18b20_start_conversion();
-#if CONFIG_WANGZAI_BATT_TEMP
+#if WANGZAI_HAS_BATT_TEMP
         bool batt_present = ds18b20_present_gpio(PIN_BATT_TEMP);
         bool batt_conv = batt_present && ds18b20_start_conversion_gpio(PIN_BATT_TEMP);
 #else
@@ -133,7 +133,7 @@ static void sensor_task(void *arg)
             if (++s_temp_fail >= 3) st->temp_ok = false;
         }
 
-#if CONFIG_WANGZAI_BATT_TEMP
+#if WANGZAI_HAS_BATT_TEMP
         if (batt_conv) {
             float bt;
             if (ds18b20_read_temp_gpio(PIN_BATT_TEMP, &bt) &&
@@ -158,7 +158,7 @@ static void sensor_task(void *arg)
 
         uint32_t sample_ms = (uint32_t)(esp_timer_get_time() / 1000);
         bool complete = main_ok && plausible && st->chip_temp_ok;
-#if CONFIG_WANGZAI_BATT_TEMP
+#if WANGZAI_HAS_BATT_TEMP
         complete = complete && batt_ok;
 #endif
         st->sensors_ready_ms = complete ? sample_ms : 0;
@@ -187,7 +187,7 @@ void sensor_start(void)
     /* 让第一个曲线点立刻落下来，不用等 10 秒 */
     s_hist_last_ms = (uint32_t)(esp_timer_get_time() / 1000) - 5000U;
     ds18b20_set_resolution_gpio(PIN_DS18B20, cfg0->ds18b20_level);
-#if CONFIG_WANGZAI_BATT_TEMP
+#if WANGZAI_HAS_BATT_TEMP
     ds18b20_set_resolution_gpio(PIN_BATT_TEMP, cfg0->ds18b20_level);
 #endif
 #if SOC_TEMP_SENSOR_SUPPORTED

@@ -16,29 +16,36 @@ def require(condition, message):
         raise SystemExit(message)
 
 
-def read_json(name):
-    return json.loads((BUILD / name).read_text(encoding='utf-8'))
+def read_json(name, build):
+    return json.loads((build / name).read_text(encoding='utf-8'))
 
 
-def package(dest, layout=None):
-    desc = read_json('project_description.json')
-    cfg = read_json('config/sdkconfig.json')
-    args = read_json('flasher_args.json')
+def package(dest, layout=None, build=BUILD):
+    desc = read_json('project_description.json', build)
+    cfg = read_json('config/sdkconfig.json', build)
+    args = read_json('flasher_args.json', build)
     version = desc['project_version']
-    board = re.search(r'#define\s+BOARD_HW_VERSION\s+"([\d.]+)"',
-                      (ROOT / 'main/board.h').read_text(encoding='utf-8')).group(1)
+    board_header = (ROOT / 'main/board_legacy_local.h') if cfg.get('WANGZAI_BOARD_PCB_2_5_6') else (ROOT / 'main/board.h')
+    board_match = re.search(r'#define\s+BOARD_HW_VERSION\s+"([\d.]+)"', board_header.read_text(encoding='utf-8'))
+    if not board_match and (ROOT / 'main/board_legacy_local.h').exists():
+        board_match = re.search(r'#define\s+BOARD_HW_VERSION\s+"([\d.]+)"', (ROOT / 'main/board_legacy_local.h').read_text(encoding='utf-8'))
+    require(board_match, '找不到板型配置')
+    board = board_match.group(1)
     require(re.fullmatch(r'\d+\.\d+\.\d+', version) and
             f'set(PROJECT_VER "{version}")' in (ROOT / 'CMakeLists.txt').read_text(encoding='utf-8'),
             '构建版本不匹配，请重新编译')
     require(desc['target'] == 'esp32c3' and desc['project_name'] == 'wangzai_warmer' and
-            cfg['ESPTOOLPY_FLASHSIZE'] == '4MB' and cfg['WANGZAI_BATT_TEMP'] and
+            cfg['ESPTOOLPY_FLASHSIZE'] == '4MB' and
+            (cfg.get('WANGZAI_BATT_TEMP') or cfg.get('WANGZAI_BOARD_PCB_2_5_6') or board == '2.5.6') and
             not cfg['WANGZAI_DEBUG_DEFAULT'], '目标、Flash 或发布配置不匹配')
     require(not any(cfg.get(k) for k in ('WANGZAI_API_KEY', 'WANGZAI_UAPI_KEY', 'WANGZAI_ENROLL_TOKEN')),
             '发布构建不应包含个人配置')
     require(args['flash_settings'] == {'flash_mode': 'dio', 'flash_size': '4MB', 'flash_freq': '80m'} and
             cfg['ESP_PHY_MAX_WIFI_TX_POWER'] == 20, '烧录参数或 Wi-Fi 上限不匹配')
-    app = (BUILD / args['app']['file']).read_bytes()
-    factory = (BUILD / 'factory.bin').read_bytes()
+    app = (build / args['app']['file']).read_bytes()
+    factory_path = build / 'factory.bin'
+    if not factory_path.exists(): factory_path = build / 'merged-binary.bin'
+    factory = factory_path.read_bytes()
     require(app[0] == 0xe9 and app[12:14] == b'\x05\x00' and
             struct.unpack_from('<I', app, 32)[0] == 0xabcd5432 and
             app[48:80].split(b'\0')[0] == version.encode() and
@@ -49,12 +56,11 @@ def package(dest, layout=None):
     require(set(files) == {0, 0x8000, 0xe000, 0x20000} and len(app) <= 0x1b0000 and
             factory[0x20000:] == app, '完整镜像与应用或布局不一致，请重新执行 merge-bin')
     for offset, path in files.items():
-        data = (BUILD / path).read_bytes()
+        data = (build / path).read_bytes()
         require(factory[offset:offset+len(data)] == data, f'合并内容不一致 {path}')
     prefix = f'Wangzai_HandWarmer_{board}_{version}'
-    # 3.3.1 是从已发布的 3.2.6 直接升级的过渡版本。
     if layout is None:
-        layout = 'split' if version == '3.3.1' else 'universal'
+        layout = 'universal'
     ota = '''网页 OTA 专用 · 可从 3.2.6 直接升级
 
 1. 停止加热，确认供电充足，保持网络稳定。
@@ -75,7 +81,7 @@ def package(dest, layout=None):
     else:
         images = [('UNIVERSAL', factory, flash + '''
 
-运行 3.3.1 或后续兼容版本且分区一致时，也可在网页「设置 → 系统升级」上传同一 .bin。
+运行 3.3.2 或后续兼容版本且分区一致时，也可在网页「设置 → 系统升级」上传同一 .bin。
 网页只更新应用，保留配置。升级前停止加热，保持供电与网络稳定。''')]
     dest.mkdir(exist_ok=True, parents=True)
     files = {}
@@ -110,7 +116,8 @@ def package(dest, layout=None):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--out', type=Path, default=BUILD / 'package')
+    parser.add_argument('--build-dir', type=Path, default=BUILD, help='构建目录，默认 build')
     parser.add_argument('--layout', choices=('split', 'universal'),
-                        help='3.3.1 默认按用途分包，后续版本默认通用包')
+                        help='按用途输出 OTA_ONLY 和 FULL，或指定 universal 输出单个通用镜像')
     args = parser.parse_args()
-    package(args.out, args.layout)
+    package(args.out, args.layout, args.build_dir.resolve())

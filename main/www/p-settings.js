@@ -16,12 +16,12 @@
       <section class="card">
         <div class="field" style="margin-top:0">
           <label>设备名称</label>
-          <input class="input" id="devName" value="${esc(cfg.device_name || '旺仔智能暖手罐 Pro')}">
+          <input class="input" id="devName" value="${esc(cfg.device_name || '旺仔暖手罐 Pro')}">
         </div>
         <div class="field">
           <label for="screenTitle">主界面标题</label>
-          <input class="input" id="screenTitle" placeholder="留空跟随设备名称" value="${esc(cfg.screen_title || '')}">
-          <p class="hint">首页标题留空时跟随设备名称，开机第一行始终显示设备名称。</p>
+          <input class="input" id="screenTitle" placeholder="默认：旺仔暖手罐 Pro" value="${esc(cfg.screen_title || '旺仔暖手罐 Pro')}">
+          <p class="hint">设备名称用于网页和后台。主界面标题与开机首行可以单独设置，留空时使用“旺仔暖手罐 Pro”。</p>
         </div>
         <div class="field">
           <label for="bootLine1">开机短句</label>
@@ -185,7 +185,7 @@
       </section>
 
       <details class="card more-details log-section">
-        <summary><span class="log-heading"><i class="log-bar"></i><strong>日志导出</strong></span><span class="muted">下载文件</span></summary>
+        <summary><span class="log-heading"><i class="log-bar"></i><strong>日志导出</strong></span><span class="log-summary-action"><span class="muted">下载文件</span><i class="log-chevron" aria-hidden="true">⌄</i></span></summary>
         <div class="details-body">
           <p class="hint">运行数据包含最近 30 分钟的采样，故障记录为持久化故障历史，错误日志包含最近的警告和错误行。</p>
           <div class="actions">
@@ -230,7 +230,7 @@
 
       <div class="section-title"><h2>关于</h2><span>设备信息</span></div>
       <section class="card list">
-        <div class="list-row"><span class="k">设备名称</span><span class="v">${esc(S && S.device_name ? S.device_name : '旺仔智能暖手罐 Pro')}</span></div>
+        <div class="list-row"><span class="k">设备名称</span><span class="v">${esc(S && S.device_name ? S.device_name : '旺仔暖手罐 Pro')}</span></div>
         <div class="list-row"><span class="k">型号</span><span class="v">${esc(S && S.model ? S.model : '--')}</span></div>
         <div class="list-row"><span class="k">固件</span><span class="v">v${S ? S.version : '—'}</span></div>
         <div class="list-row"><span class="k">UUID</span><span class="v">${S && S.cloud ? esc(S.cloud.uuid) : '--'}</span></div>
@@ -256,7 +256,7 @@
           <div class="list-row"><span class="k">故障 / 重启记录</span><span class="v" id="detailFaultReset">${S ? (S.fault_count || 0) + ' / ' + (S.reset_count || 0) : '--'}</span></div>
         </div>
       </details>
-      <p class="footer-note">旺仔智能暖手罐 Pro · 本地控制</p>
+      <p class="footer-note">旺仔暖手罐 Pro · 本地控制</p>
     `;
     W.updateFlashUI();
     onLive();
@@ -315,15 +315,20 @@
   async function exportLog(kind) {
     const pin = localStorage.getItem('pin');
     const headers = pin ? { 'X-Device-PIN': pin } : {};
+    const stamp = new Date();
+    const date = stamp.toISOString().slice(0, 10);
+    const time = String(stamp.getHours()).padStart(2, '0') + String(stamp.getMinutes()).padStart(2, '0') + String(stamp.getSeconds()).padStart(2, '0');
     try {
-      const res = await fetch('/api/v1/logs/export?kind=' + encodeURIComponent(kind), { headers });
+      const res = await fetch('/api/v1/logs/export?kind=' + encodeURIComponent(kind) + '&_=' + Date.now(), { headers, cache: 'no-store' });
       if (!res.ok) throw new Error('http');
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = 'wangzai-' + kind + '-' + new Date().toISOString().slice(0, 10) + (kind === 'runtime' || kind === 'fault' ? '.csv' : '.txt');
-      document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+      a.download = 'wangzai-' + kind + '-' + date + '-' + time + (kind === 'runtime' || kind === 'fault' ? '.csv' : '.txt');
+      document.body.appendChild(a); a.click(); a.remove();
+      /* 延迟释放 Blob URL，避免用户取消保存后第二次点击失效。 */
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
       W.toast('日志已导出');
     } catch (e) { W.toast('日志导出失败'); }
   }
@@ -426,8 +431,8 @@
 
   function renderSimple() {
     W.view.innerHTML = '<section class="card adv-panel"><div class="section-title"><h2>简易模式须知</h2><span>启用前请阅读</span></div>' +
-      '<p class="hint"><strong>开机就可能加热。</strong> 开机自启动会在冷启动且保护条件通过时，按目标温度尝试加热。误按电源键也可能触发。请勿在包内、被褥中或无人看管时使用。</p>' +
-      '<p class="hint"><strong>短按会直接改变温度。</strong> 简易调温启用后，主界面短按 K1/K2 会立即降低或提高 1℃，误触可能导致烫伤。</p>' +
+      '<div class="simple-risk-box"><p><strong>⚠ 开机就可能加热。</strong> 开机自启动会在冷启动且保护条件通过时，按目标温度尝试加热。误按电源键也可能触发。请勿在包内、被褥中或无人看管时使用。</p>' +
+      '<p><strong>⚠ 短按会直接改变温度。</strong> 简易调温启用后，主界面短按 K1/K2 会立即降低或提高 1℃，误触可能导致烫伤。</p></div>' +
       '<p class="hint">开机动画期间按住 K2 可跳过本次自启动。长按 K1 进入设置，长按 K1 + K2 仍可启停加热。</p>' +
       '<div class="actions"><button class="btn" data-act="simple-back">返回设置</button><button class="btn primary" data-act="simple-agree">已阅读并同意</button></div></section>';
   }
@@ -444,8 +449,8 @@
         W.C = r.data;
         const toggle = (id, title, checked) => '<div class="row"><label class="label" for="' + id + '">' + title + '</label><label class="switch"><input type="checkbox" id="' + id + '" ' + (checked ? 'checked' : '') + '><span class="switch-track"><span class="switch-thumb"></span></span></label></div>';
         W.view.innerHTML = '<div class="section-title"><h2>简易模式</h2><span>默认关闭</span></div>' +
-          '<section class="card adv-panel">' + toggle('autoHeat', '开机自启动', W.C.auto_heat) + '<p class="hint">下次冷启动尝试一次，低电、传感器异常、保护触发、调试模式、升级重启或按住 K2 时会跳过。</p></section>' +
-          '<section class="card adv-panel">' + toggle('simpleTemp', '简易调温', W.C.simple_temp) + '<p class="hint">主界面短按 K1 降低 1℃，K2 提高 1℃。关闭后恢复翻页。长按设置和长按组合启停不变。</p></section>' +
+          '<section class="card adv-panel simple-risk-card">' + toggle('autoHeat', '开机自启动', W.C.auto_heat) + '<p class="simple-warning">⚠ <strong>高风险：打开后设备可能在开机后立即加热。</strong> 低电、传感器异常、保护触发、调试模式、升级重启或按住 K2 时会跳过。</p></section>' +
+          '<section class="card adv-panel simple-risk-card">' + toggle('simpleTemp', '简易调温', W.C.simple_temp) + '<p class="simple-warning">⚠ <strong>短按 K1/K2 会直接降低或提高 1℃。</strong> 误触可能导致烫伤。关闭后恢复翻页，长按设置和长按组合启停不变。</p></section>' +
           '<div class="actions"><button class="btn" data-act="simple-back">返回设置</button><button class="btn primary" data-act="simple-save">保存简易模式</button></div>';
       },
       async 'simple-save'(button) {

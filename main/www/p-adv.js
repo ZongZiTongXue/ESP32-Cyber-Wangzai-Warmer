@@ -3,6 +3,25 @@
   const W = window.WZ;
   const $ = W.$;
 
+  const escHtml = (value) => String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+  const escAttr = escHtml;
+
+  function customSelect(id, title, options, value) {
+    const current = String(value ?? options[0]?.value ?? '');
+    const selected = options.find(o => String(o.value) === current) || options[0];
+    const menuId = id + 'Menu';
+    return `<div class="field custom-select" data-custom-select="${id}">
+      <label id="${id}Label">${title}</label>
+      <input type="hidden" id="${id}" value="${escAttr(current)}">
+      <button type="button" class="input custom-select-trigger" data-custom-select-trigger="${id}" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="${id}Label ${id}Value">
+        <span id="${id}Value">${escHtml(selected?.label ?? current)}</span><span class="custom-select-chevron" aria-hidden="true">⌄</span>
+      </button>
+      <div class="custom-select-menu" id="${menuId}" role="listbox" aria-labelledby="${id}Label" hidden>
+        ${options.map(o => `<button type="button" class="custom-select-option${String(o.value) === current ? ' selected' : ''}" role="option" aria-selected="${String(o.value) === current}" data-custom-select-option="${id}" data-value="${escAttr(o.value)}">${escHtml(o.label)}</button>`).join('')}
+      </div>
+    </div>`;
+  }
+
   function numberField(id, title, value, min, max, unit, step = 1) {
     return `<div class="adv-field">
       <label for="${id}">${title}<small>${min} – ${max} ${unit}</small></label>
@@ -66,9 +85,7 @@
       </section>
       <section class="card adv-panel">
         <div class="section-title"><h2>Wi-Fi 发射功率</h2><span>热点与联网共用</span></div>
-        <select class="input" id="advWifiTx" aria-label="Wi-Fi 发射功率">
-          ${[20, 18, 15, 11, 5].map(dbm => `<option value="${dbm}" ${Number(c.wifi_tx_dbm ?? 20) === dbm ? 'selected' : ''}>${dbm === 20 ? '100% · 20 dBm（默认）' : dbm + ' dBm'}</option>`).join('')}
-        </select>
+        ${customSelect('advWifiTx', 'Wi-Fi 发射功率', [20,18,15,11,5].map(dbm => ({value: dbm, label: dbm === 20 ? '100% · 20 dBm（默认）' : dbm + ' dBm'})), c.wifi_tx_dbm ?? 20)}
         <p class="hint">100% 对应最高发射档位。实际信号取决于距离、遮挡和天线。降档后连接距离可能缩短，低电时所有档位都暂停联网。</p>
       </section>
       <section class="card adv-panel">
@@ -82,13 +99,8 @@
         </div>
         <p class="hint">默认开启。关闭后可设置直驱供电，请先验证充电和温升表现。</p>
         <div id="advDirectWrap" ${c.allow_charge_heat ? '' : 'hidden'}>
-          <div class="field">
-            <label>直驱供电模式</label>
-            <select class="input" id="advDirectMode">
-              <option value="0" ${Number(c.direct_mode || 0) === 0 ? 'selected' : ''}>关闭</option>
-              <option value="1" ${Number(c.direct_mode || 0) === 1 ? 'selected' : ''}>轻耗电直驱（目标 0W，±0.5W，最高 1W）</option>
-              <option value="2" ${Number(c.direct_mode || 0) === 2 ? 'selected' : ''}>慢充直驱（电池缓慢充电）</option>
-            </select>
+          <div>
+            ${customSelect('advDirectMode', '直驱供电模式', [{value: 0, label: '关闭'}, {value: 1, label: '轻耗电直驱（目标 0W，±0.5W，最高 1W）'}, {value: 2, label: '慢充直驱（电池缓慢充电）'}], c.direct_mode || 0)}
           </div>
           <div class="field" id="advDirectWField">
             <label>慢充直驱目标充电功率（1–15W，默认 5W）</label>
@@ -107,24 +119,15 @@
             <span class="switch-track"><span class="switch-thumb"></span></span>
           </label>
         </div>
-        <div class="field">
-          <label for="advFlashMode">警示模式</label>
-          <select class="input" id="advFlashMode">
-            <option value="0" ${Number(c.flash_indicator_mode ?? 1) === 0 ? 'selected' : ''}>交替闪烁（单灯按交替节奏）</option>
-            <option value="1" ${Number(c.flash_indicator_mode ?? 1) === 1 ? 'selected' : ''}>同步闪烁（亮 / 灭）</option>
-            <option value="2" ${Number(c.flash_indicator_mode ?? 1) === 2 ? 'selected' : ''}>呼吸闪烁（渐亮 / 渐暗）</option>
-          </select>
+        <div>
+          ${customSelect('advFlashMode', '警示模式', [{value: 0, label: '交替闪烁（单灯按交替节奏）'}, {value: 1, label: '同步闪烁（亮 / 灭）'}, {value: 2, label: '呼吸闪烁（渐亮 / 渐暗）'}], c.flash_indicator_mode ?? 1)}
         </div>
         <p class="hint">故障持续约 300 ms、传感器警告持续约 3 秒后开始提示。低电压暂停期间不自动闪灯，手动照明仍可使用。当前硬件只有一个照明输出，交替模式表现为交替节奏。</p>
       </section>
       <section class="card adv-panel">
         <div class="section-title"><h2>采样与调试</h2></div>
-        <div class="field">
-          <label for="advCurrentReversed">电流采样方向</label>
-          <select class="input" id="advCurrentReversed">
-            <option value="0" ${c.current_reversed ? '' : 'selected'}>正向（默认）</option>
-            <option value="1" ${c.current_reversed ? 'selected' : ''}>反向（IN+ / IN− 接反）</option>
-          </select>
+        <div>
+          ${customSelect('advCurrentReversed', '电流采样方向', [{value: 0, label: '正常（采样值不反向）'}, {value: 1, label: '反向（采样值取反）'}], c.current_reversed ? 1 : 0)}
           <p class="hint">请先停止加热。放电为正，充电为负。反向时先翻转电流，再加校准值。保存后请核对电压、电流和充电状态。</p>
         </div>
         <div class="field">
@@ -139,7 +142,7 @@
             <span class="switch-track"><span class="switch-thumb"></span></span>
           </label>
         </div>
-        <p class="hint">开启后故障只记录不锁定，仅用于调试。正式使用必须关闭。</p>
+        <p class="hint">开启后会记录更完整的故障、各路电压、电流与电池相关日志，同时故障只记录不锁定，仅用于调试。正式使用必须关闭。</p>
 
       </section>
       <section class="card adv-panel">

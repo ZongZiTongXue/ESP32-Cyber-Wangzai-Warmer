@@ -818,6 +818,10 @@ CONFIG_PARTITION_TABLE_MD5=y
 # 旺仔暖手罐 Pro 固件配置
 #
 # default:
+CONFIG_WANGZAI_BOARD_PCB_3_0=y
+# default:
+# CONFIG_WANGZAI_BOARD_PCB_2_5_6 is not set
+# default:
 CONFIG_WANGZAI_API_KEY=""
 # default:
 CONFIG_WANGZAI_UAPI_KEY=""

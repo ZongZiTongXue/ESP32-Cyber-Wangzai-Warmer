@@ -1,5 +1,20 @@
 menu "旺仔暖手罐 Pro 固件配置"
 
+    choice WANGZAI_BOARD
+        prompt "硬件 PCB 版本"
+        default WANGZAI_BOARD_PCB_3_0
+        help
+            选择与实际接线一致的 PCB。旧版 2.5.6 配置只从本机未跟踪的
+            main/board_legacy_local.h 读取，不会进入公开仓库。
+
+        config WANGZAI_BOARD_PCB_3_0
+            bool "PCB 3.0.0（公开默认版）"
+
+        config WANGZAI_BOARD_PCB_2_5_6
+            bool "PCB 2.5.6（本机旧版）"
+
+    endchoice
+
     config WANGZAI_API_KEY
         string "内置 API Key（sh-...，留空 = 不内置）"
         default ""

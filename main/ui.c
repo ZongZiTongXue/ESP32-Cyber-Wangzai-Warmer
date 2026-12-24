@@ -334,7 +334,7 @@ static void home_title(char *buf, size_t len)
     app_state_t *st = app_state_get();
     switch (s_title_idx) {
     case 0:
-        strlcpy(buf, config_get()->screen_title[0] ? config_get()->screen_title : config_get()->device_name, len);
+        strlcpy(buf, config_get()->screen_title[0] ? config_get()->screen_title : "旺仔暖手罐 Pro", len);
         break;
     case 1:
         if (!st->heater_on) {
@@ -411,7 +411,7 @@ static void draw_home(void)
         u8g2_DrawUTF8(&s_lcd, 6, 54, line);
         break;
     case 1:
-#if CONFIG_WANGZAI_BATT_TEMP
+#if WANGZAI_HAS_BATT_TEMP
         if (st->batt_temp_ok) {
             snprintf(line, sizeof(line), "电池：%.1f℃", st->batt_temp_c);
         } else {
@@ -862,7 +862,7 @@ static void draw_subpage(void)
             u8g2_DrawUTF8(&s_lcd, 4, 46, "版本：v" WANGZAI_VERSION);
             {
                 const char *url = "Wznsg.DIY.zztxa.Top";
-                int left = 4 + u8g2_GetUTF8Width(&s_lcd, "作者：");
+                int left = 8 + u8g2_GetUTF8Width(&s_lcd, "作者：");
                 int travel = (int)u8g2_GetUTF8Width(&s_lcd, url) - (128 - left);
                 int offset = 0;
                 if (travel > 0) {
@@ -2149,7 +2149,8 @@ static void handle_event(btn_event_t ev)
                 s_temp_save_at = now_ms() + 750U; /* 连按合并写入 */
             }
             s_content_idx = 0;
-            s_manual_ms = s_content_ms = now_ms();
+            s_title_idx = 0;
+            s_title_ms = s_manual_ms = s_content_ms = now_ms();
             char msg[32];
             snprintf(msg, sizeof(msg), "目标 %.1f℃", target);
             toast(msg);
@@ -2217,7 +2218,7 @@ static void fault_indicator_update(void)
     app_state_t *st = app_state_get();
     bool fault = st->fault[0] != '\0';
     bool warning = !st->temp_ok || !st->ina_ok;
-#if CONFIG_WANGZAI_BATT_TEMP
+#if WANGZAI_HAS_BATT_TEMP
     warning = warning || !st->batt_temp_ok;
 #endif
     uint32_t now = now_ms();
@@ -2537,7 +2538,7 @@ bool ui_boot_frame(uint32_t elapsed)
                          st->sensors_ready_ms && heater_is_ready() ? "准备就绪" : "请检查传感器";
     u8g2_ClearBuffer(&s_lcd);
     u8g2_SetFont(&s_lcd, u8g2_font_wqy15_t_gb2312b);
-    boot_text(cfg->device_name, 15, elapsed, UI_BOOT_MS);
+    boot_text(cfg->screen_title[0] ? cfg->screen_title : "旺仔暖手罐 Pro", 15, elapsed, UI_BOOT_MS);
     u8g2_SetFont(&s_lcd, u8g2_font_wqy12_t_gb2312b);
     boot_text(status, 31, elapsed, UI_BOOT_MS);
     u8g2_DrawFrame(&s_lcd, 6, 37, 116, 7);

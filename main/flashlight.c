@@ -18,6 +18,7 @@ static const char *TAG = "手电筒";
 static bool s_ready;
 static uint8_t s_current_pct;
 static volatile bool s_ind_override;
+static volatile bool s_ind_signal;
 
 static void set_duty(uint8_t pct)
 {
@@ -92,9 +93,8 @@ void flashlight_set(bool on, uint8_t brightness, bool sos)
 void flashlight_indicator(bool on)
 {
     if (!s_ready) return;
+    s_ind_signal = on;
     s_ind_override = on;
-    /* 指示灯直接写占空比，不经过 ramp_task，也不改 cfg */
-    set_duty(on ? 160 : 0);
 }
 
 static void sos_task(void *arg)
@@ -105,8 +105,31 @@ static void sos_task(void *arg)
 
     while (1) {
         if (s_ind_override) {
-            /* 指示灯优先，SOS 暂停一拍 */
-            vTaskDelay(pdMS_TO_TICKS(20));
+            config_t *ind_cfg = config_get();
+            uint8_t mode = ind_cfg->flash_indicator_mode;
+            uint8_t bright = ind_cfg->flash_bright > 100 ? 100 : ind_cfg->flash_bright;
+            if (!s_ind_signal || app_state_get()->battery_shutdown) {
+                set_duty(0);
+                vTaskDelay(pdMS_TO_TICKS(20));
+                continue;
+            }
+            if (mode == 2) {
+                static int breath = 0;
+                static int direction = 1;
+                breath += direction * 5;
+                if (breath >= 100) { breath = 100; direction = -1; }
+                if (breath <= 5) { breath = 5; direction = 1; }
+                set_duty((uint8_t)(bright * breath / 100));
+                vTaskDelay(pdMS_TO_TICKS(30));
+            } else if (mode == 0) {
+                static bool alternate = false;
+                alternate = !alternate;
+                set_duty(alternate ? bright : 0);
+                vTaskDelay(pdMS_TO_TICKS(100));
+            } else {
+                set_duty(bright);
+                vTaskDelay(pdMS_TO_TICKS(20));
+            }
             continue;
         }
         config_t *cfg = config_get();

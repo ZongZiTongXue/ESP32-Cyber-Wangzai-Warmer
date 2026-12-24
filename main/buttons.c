@@ -16,6 +16,7 @@ typedef struct {
     bool raw;
     uint32_t raw_since;
     uint32_t press_ms;
+    bool wait_release;
     bool long1_sent;
     bool long2_sent;
     bool combo_consumed;
@@ -50,6 +51,11 @@ static void buttons_task(void *arg)
 
         for (int i = 0; i < 2; i++) {
             key_state_t *k = keys[i];
+            if (k->wait_release) {
+                if (raws[i]) k->raw_since = now;
+                else if (now - k->raw_since >= DEBOUNCE_MS) k->wait_release = false;
+                continue;
+            }
             if (raws[i] != k->raw) {
                 k->raw = raws[i];
                 k->raw_since = now;
@@ -120,6 +126,9 @@ void buttons_init(void)
     };
     gpio_config(&cfg);
 
+    /* 开机按住以取消自启或进入配网，释放时不触发调温/组合键。 */
+    s_k1.wait_release = gpio_get_level(PIN_KEY1) == 0;
+    s_k2.wait_release = gpio_get_level(PIN_KEY2) == 0;
     s_queue = xQueueCreate(16, sizeof(btn_event_t));
     xTaskCreate(buttons_task, "buttons", 3072, NULL, 8, NULL);
 }

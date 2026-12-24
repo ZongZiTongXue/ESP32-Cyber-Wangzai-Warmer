@@ -92,11 +92,7 @@ typedef struct {
     uint32_t fault_ms;
     uint32_t uptime_s;
 
-    float hist[HIST_POINTS];
-    uint32_t hist_ms[HIST_POINTS];   /* 每个采样点的时间戳，ms since boot */
-    uint16_t hist_count;
-    uint16_t hist_head;
-    uint32_t hist_last_s;
+    uint32_t sensors_ready_ms; /* 最近一轮完整有效采样，失败则清零 */
 } app_state_t;
 
 void app_state_init(void);
@@ -105,7 +101,16 @@ void app_state_unlock(void);
 app_state_t *app_state_get(void);
 void app_state_copy(app_state_t *out);
 
-void app_state_push_temp(float temp_c);
+typedef struct {
+    uint32_t ms;
+    int16_t temp_centi, batt_centi; /* INT16_MIN 表示缺测 */
+    int16_t mv, ma;                /* mv == 0 表示本轮功率采样无效 */
+    int16_t power_centi;
+    uint8_t duty;
+} history_sample_t;
+
+void app_state_push_sample(bool main_ok, bool batt_ok, bool power_ok);
+size_t app_state_history(history_sample_t *out); /* out 至少 HIST_POINTS 项 */
 void app_state_set_fault(const char *fault);
 void app_state_clear_fault(void);
 

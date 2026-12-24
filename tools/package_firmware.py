@@ -52,9 +52,9 @@ def package(dest, layout=None):
         data = (BUILD / path).read_bytes()
         require(factory[offset:offset+len(data)] == data, f'合并内容不一致 {path}')
     prefix = f'Wangzai_HandWarmer_{board}_{version}'
-    # 3.2.9 是从已发布的 3.2.6 直接升级的过渡版本。
+    # 3.3.1 是从已发布的 3.2.6 直接升级的过渡版本。
     if layout is None:
-        layout = 'split' if version == '3.2.9' else 'universal'
+        layout = 'split' if version == '3.3.1' else 'universal'
     ota = '''网页 OTA 专用 · 可从 3.2.6 直接升级
 
 1. 停止加热，确认供电充足，保持网络稳定。
@@ -75,7 +75,7 @@ def package(dest, layout=None):
     else:
         images = [('UNIVERSAL', factory, flash + '''
 
-运行 3.2.9 或后续兼容版本且分区一致时，也可在网页「设置 → 系统升级」上传同一 .bin。
+运行 3.3.1 或后续兼容版本且分区一致时，也可在网页「设置 → 系统升级」上传同一 .bin。
 网页只更新应用，保留配置。升级前停止加热，保持供电与网络稳定。''')]
     dest.mkdir(exist_ok=True, parents=True)
     files = {}
@@ -111,6 +111,6 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--out', type=Path, default=BUILD / 'package')
     parser.add_argument('--layout', choices=('split', 'universal'),
-                        help='3.2.9 默认按用途分包，后续版本默认通用包')
+                        help='3.3.1 默认按用途分包，后续版本默认通用包')
     args = parser.parse_args()
     package(args.out, args.layout)

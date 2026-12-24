@@ -93,31 +93,38 @@
 
   async function scanWifi() {
     const box = $('#wifiList');
+    const button = $('[data-act="wifi-scan"]');
+    if (button) button.disabled = true;
     if (box) box.innerHTML = '<p class="hint">正在扫描…</p>';
-    const r = await W.api('/wifi/scan');
-    if (!r.ok) {
-      if (box) box.innerHTML = '<p class="hint">扫描失败，再试一次。</p>';
-      return;
-    }
-    const list = (r.data || []).sort((a, b) => b.rssi - a.rssi);
-    if (!list.length) {
-      box.innerHTML = '<p class="hint">附近没有发现网络。</p>';
-      return;
-    }
-    box.innerHTML = list.map((n) => `
-      <div class="wifi-item" data-ssid="${esc(n.ssid)}">
-        <div>
-          <div class="ssid">${esc(n.ssid) || '(隐藏网络)'}</div>
-          <div class="meta">${n.rssi} dBm · ${n.auth === 0 ? '开放' : '加密'}</div>
+    try {
+      const r = await W.api('/wifi/scan');
+      if (!r.ok) {
+        if (box) box.innerHTML = '<p class="hint">' + esc(r.error || '扫描失败，请稍后再试。') + '</p>';
+        return;
+      }
+      const list = (r.data || []).sort((a, b) => b.rssi - a.rssi);
+      if (!list.length) {
+        if (box) box.innerHTML = '<p class="hint">附近没有发现网络。</p>';
+        return;
+      }
+      if (!box) return;
+      box.innerHTML = list.map((n) => `
+        <div class="wifi-item" data-ssid="${esc(n.ssid)}">
+          <div>
+            <div class="ssid">${esc(n.ssid) || '(隐藏网络)'}</div>
+            <div class="meta">${n.rssi} dBm · ${n.auth === 0 ? '开放' : '加密'}</div>
+          </div>
+          <span class="muted">连接</span>
         </div>
-        <span class="muted">连接</span>
-      </div>
-    `).join('');
-    box.querySelectorAll('.wifi-item').forEach((el) => {
-      el.addEventListener('click', () => {
-        W.openWifiModal(el.dataset.ssid);
+      `).join('');
+      box.querySelectorAll('.wifi-item').forEach((el) => {
+        el.addEventListener('click', () => {
+          W.openWifiModal(el.dataset.ssid);
+        });
       });
-    });
+    } finally {
+      if (button) button.disabled = false;
+    }
   }
 
   function renderCloud() {

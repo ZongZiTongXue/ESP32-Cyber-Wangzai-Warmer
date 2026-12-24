@@ -92,14 +92,14 @@
       <section class="card">
         <div class="label" style="margin-bottom:8px">安全</div>
         <div class="list" style="padding:0">
-          <div class="list-row"><span class="k">温控上限</span><span class="v">50°C</span></div><div class="list-row"><span class="k">过温保护</span><span class="v">55°C</span></div>
-          <div class="list-row"><span class="k">低电保护</span><span class="v">6.4V</span></div>
+          <div class="list-row"><span class="k">目标温度上限</span><span class="v">${Number(max).toFixed(0)}°C</span></div><div class="list-row"><span class="k">硬保护断电</span><span class="v">53°C</span></div>
+          <div class="list-row"><span class="k">低压停热</span><span class="v">${((Number(C && C.low_stop_mv) || 6300) / 1000).toFixed(2)}V</span></div>
         </div>
       </section>
 
       <section class="card chart-card">
         <header>
-          <span>温度曲线</span>
+          <span>温度 / 功率曲线</span>
           <div class="chart-seg" id="chartSeg">
             <button data-act="chart-win" data-win="600" class="${W.chartWindow === 600 ? 'active' : ''}">10 分钟</button>
             <button data-act="chart-win" data-win="1800" class="${W.chartWindow === 1800 ? 'active' : ''}">30 分钟</button>

@@ -306,6 +306,11 @@ static cJSON *config_json(void)
     cJSON_AddBoolToObject(root, "ok", true);
     cJSON *d = cJSON_AddObjectToObject(root, "data");
     cJSON_AddStringToObject(d, "device_name", cfg->device_name);
+    cJSON_AddStringToObject(d, "screen_title", cfg->screen_title);
+    cJSON_AddStringToObject(d, "boot_line1", cfg->boot_line1);
+    cJSON_AddStringToObject(d, "boot_line2", cfg->boot_line2);
+    cJSON_AddBoolToObject(d, "auto_heat", cfg->auto_heat);
+    cJSON_AddBoolToObject(d, "simple_temp", cfg->simple_temp);
     cJSON_AddNumberToObject(d, "setpoint", cfg->setpoint_c);
     cJSON_AddNumberToObject(d, "mode", cfg->mode);
     cJSON_AddNumberToObject(d, "hysteresis", cfg->hysteresis_c);
@@ -351,6 +356,8 @@ static cJSON *config_json(void)
     cJSON_AddBoolToObject(d, "flash_on", cfg->flash_on);
     cJSON_AddNumberToObject(d, "flash_bright", cfg->flash_bright);
     cJSON_AddBoolToObject(d, "flash_sos", cfg->flash_sos);
+    cJSON_AddBoolToObject(d, "fault_flash_enabled", cfg->fault_flash_enabled);
+    cJSON_AddNumberToObject(d, "flash_indicator_mode", cfg->flash_indicator_mode);
     return root;
 }
 
@@ -506,8 +513,41 @@ static esp_err_t config_patch(httpd_req_t *req)
         return httpd_resp_sendstr(req, "{\"ok\":false,\"error\":\"bad json\"}");
     }
     config_t *cfg = config_get();
+    cJSON *auto_heat = cJSON_GetObjectItem(root, "auto_heat");
+    cJSON *simple_temp = cJSON_GetObjectItem(root, "simple_temp");
+    bool enabling = (cJSON_IsTrue(auto_heat) && !cfg->auto_heat) ||
+                    (cJSON_IsTrue(simple_temp) && !cfg->simple_temp);
+    if ((auto_heat && !cJSON_IsBool(auto_heat)) || (simple_temp && !cJSON_IsBool(simple_temp)) ||
+        (enabling && !cJSON_IsTrue(cJSON_GetObjectItem(root, "simple_ack")))) {
+        cJSON_Delete(root);
+        httpd_resp_set_type(req, "application/json");
+        return httpd_resp_sendstr(req, "{\"ok\":false,\"error\":\"请先阅读并同意简易模式须知\"}");
+    }
+    struct { const char *key; char *dest; size_t capacity; } texts[] = {
+        { "device_name", cfg->device_name, sizeof(cfg->device_name) },
+        { "screen_title", cfg->screen_title, sizeof(cfg->screen_title) },
+        { "boot_line1", cfg->boot_line1, sizeof(cfg->boot_line1) },
+        { "boot_line2", cfg->boot_line2, sizeof(cfg->boot_line2) },
+    };
+    for (size_t i = 0; i < sizeof(texts)/sizeof(texts[0]); ++i) {
+        cJSON *v = cJSON_GetObjectItem(root, texts[i].key);
+        if (v && (!cJSON_IsString(v) || strlen(v->valuestring) >= texts[i].capacity ||
+                  strpbrk(v->valuestring, "\r\n\t") || (i == 0 && !v->valuestring[0]))) {
+            cJSON_Delete(root);
+            httpd_resp_set_type(req, "application/json");
+            return httpd_resp_sendstr(req, "{\"ok\":false,\"error\":\"请检查设备名称和屏幕文字长度\"}");
+        }
+    }
     cJSON *tx = cJSON_GetObjectItem(root, "wifi_tx_dbm");
     cJSON *ov = cJSON_GetObjectItem(root, "overvoltage_mv");
+    cJSON *fm = cJSON_GetObjectItem(root, "flash_indicator_mode");
+    cJSON *fe = cJSON_GetObjectItem(root, "fault_flash_enabled");
+    if ((fm && (!cJSON_IsNumber(fm) || fm->valueint != fm->valuedouble || fm->valueint < 0 || fm->valueint > 2)) ||
+        (fe && !cJSON_IsBool(fe))) {
+        cJSON_Delete(root);
+        httpd_resp_set_type(req, "application/json");
+        return httpd_resp_sendstr(req, "{\"ok\":false,\"error\":\"闪光灯警示设置无效\"}");
+    }
     if ((tx && (!cJSON_IsNumber(tx) || tx->valueint != tx->valuedouble || !wifi_tx_dbm_valid(tx->valueint))) ||
         (ov && (!cJSON_IsNumber(ov) || ov->valueint != ov->valuedouble ||
                 ov->valueint < MIN_OVERVOLTAGE_MV || ov->valueint > MAX_OVERVOLTAGE_MV))) {
@@ -524,12 +564,18 @@ static esp_err_t config_patch(httpd_req_t *req)
     }
     if (it) cfg->current_reversed = cJSON_IsTrue(it);
     if (ov) cfg->overvoltage_mv = (uint16_t)ov->valueint;
+    if (fm) cfg->flash_indicator_mode = (uint8_t)fm->valueint;
+    if (fe) cfg->fault_flash_enabled = cJSON_IsTrue(fe);
+    if (fe && !cfg->fault_flash_enabled) flashlight_indicator(false);
     if (tx && cfg->wifi_tx_dbm != tx->valueint) {
         cfg->wifi_tx_dbm = (uint8_t)tx->valueint;
         wifi_mgr_apply_tx_power();
     }
-    if ((it = cJSON_GetObjectItem(root, "device_name")) && cJSON_IsString(it)) {
-        strlcpy(cfg->device_name, it->valuestring, sizeof(cfg->device_name));
+    if (auto_heat) cfg->auto_heat = cJSON_IsTrue(auto_heat);
+    if (simple_temp) cfg->simple_temp = cJSON_IsTrue(simple_temp);
+    for (size_t i = 0; i < sizeof(texts)/sizeof(texts[0]); ++i) {
+        cJSON *v = cJSON_GetObjectItem(root, texts[i].key);
+        if (v) strlcpy(texts[i].dest, v->valuestring, texts[i].capacity);
     }
     if ((it = cJSON_GetObjectItem(root, "setpoint")) && cJSON_IsNumber(it)) {
         float v = (float)it->valuedouble;
@@ -809,25 +855,45 @@ static esp_err_t timer_post(httpd_req_t *req)
 static esp_err_t history_get(httpd_req_t *req)
 {
     if (!authorized(req)) return deny(req);
-    app_state_t st;
-    app_state_copy(&st);
-    const uint32_t now_ms = (uint32_t)(esp_timer_get_time() / 1000);
-    cJSON *root = cJSON_CreateObject();
-    cJSON_AddBoolToObject(root, "ok", true);
-    /* 固定 5 秒一点、360 点覆盖 30 分钟；每个点带“多少秒前”，
-       前端按真实时间画横轴，窗口可选 10 分钟 / 30 分钟。 */
-    cJSON_AddNumberToObject(root, "window_s", 1800);
-    cJSON_AddNumberToObject(root, "step_s", 5);
-    cJSON *arr = cJSON_AddArrayToObject(root, "data");
-    for (int i = 0; i < st.hist_count; i++) {
-        int idx = (st.hist_head - st.hist_count + i + HIST_POINTS) % HIST_POINTS;
-        uint32_t age_s = (now_ms - st.hist_ms[idx]) / 1000U;
-        cJSON *p = cJSON_CreateArray();
-        cJSON_AddItemToArray(p, cJSON_CreateNumber(age_s));
-        cJSON_AddItemToArray(p, cJSON_CreateNumber(st.hist[idx]));
-        cJSON_AddItemToArray(arr, p);
+    history_sample_t *samples = malloc(HIST_POINTS * sizeof(*samples));
+    if (!samples) return httpd_resp_send_500(req);
+    size_t count = app_state_history(samples);
+    uint32_t now = (uint32_t)(esp_timer_get_time() / 1000);
+    char query[32];
+    bool detail = httpd_req_get_url_query_str(req, query, sizeof(query)) == ESP_OK &&
+                  strcmp(query, "detail=1") == 0;
+    no_cache(req);
+    httpd_resp_set_type(req, "application/json");
+    /* 秒前、温度、净功率。下载时追加电压、电流、占空比、电池温度。 */
+    char buf[1024] = "{\"ok\":true,\"window_s\":1800,\"step_s\":5,\"data\":[";
+    size_t used = strlen(buf);
+    esp_err_t err = ESP_OK;
+    for (size_t i = 0; i < count; ++i) {
+        if (sizeof(buf) - used < 128) {
+            err = httpd_resp_send_chunk(req, buf, used);
+            if (err != ESP_OK) break;
+            used = 0;
+        }
+        const history_sample_t *p = &samples[i];
+        char t[16] = "null", w[16] = "null", extra[72] = "";
+        if (p->temp_centi != INT16_MIN) snprintf(t, sizeof(t), "%.2f", p->temp_centi / 100.0);
+        if (p->mv) snprintf(w, sizeof(w), "%.2f", p->power_centi / 100.0);
+        if (detail) {
+            char vi[32] = "null,null", bt[16] = "null";
+            if (p->mv) snprintf(vi, sizeof(vi), "%.3f,%.3f", p->mv / 1000.0, p->ma / 1000.0);
+            if (p->batt_centi != INT16_MIN) snprintf(bt, sizeof(bt), "%.2f", p->batt_centi / 100.0);
+            snprintf(extra, sizeof(extra), ",%s,%u,%s", vi, p->duty, bt);
+        }
+        int n = snprintf(buf + used, sizeof(buf) - used, "%s[%lu,%s,%s%s]", i ? "," : "",
+                         (unsigned long)((now - p->ms) / 1000U), t, w, extra);
+        if (n < 0 || (size_t)n >= sizeof(buf) - used) { err = ESP_FAIL; break; }
+        used += n;
     }
-    return send_json(req, root);
+    free(samples);
+    if (err == ESP_OK) err = httpd_resp_send_chunk(req, buf, used);
+    if (err == ESP_OK) err = httpd_resp_sendstr_chunk(req, "]}");
+    if (err == ESP_OK) err = httpd_resp_send_chunk(req, NULL, 0);
+    return err;
 }
 
 static esp_err_t faults_get(httpd_req_t *req)
@@ -902,18 +968,36 @@ static esp_err_t faults_clear_post(httpd_req_t *req)
 static esp_err_t wifi_scan_get(httpd_req_t *req)
 {
     if (!authorized(req)) return deny(req);
-    char *buf = malloc(3072);
+    const size_t data_len = 8192;
+    char *buf = malloc(data_len);
     if (!buf) return httpd_resp_send_500(req);
-    wifi_mgr_scan(buf, 3072);
-    char *out = malloc(3100);
-    if (!out) { free(buf); return httpd_resp_send_500(req); }
-    snprintf(out, 3100, "{\"ok\":true,\"data\":%s}", buf);
+    int found = wifi_mgr_scan(buf, data_len);
     httpd_resp_set_type(req, "application/json");
+    if (found < 0) {
+        const char *message = "WiFi 扫描失败，请稍后重试";
+        if (found == -2) message = "低电压保护中，网络已暂停";
+        else if (found == -3) message = "网络模块尚未就绪";
+        else if (found == -4) message = "正在扫描，请稍后再试";
+        else if (found == -5) message = "扫描启动失败，请稍后重试";
+        else if (found == -6) message = "扫描结果读取失败，请重试";
+        char *err_json = malloc(256);
+        if (!err_json) { free(buf); return httpd_resp_send_500(req); }
+        snprintf(err_json, 256, "{\"ok\":false,\"error\":\"%s\"}", message);
+        esp_err_t err = httpd_resp_sendstr(req, err_json);
+        free(err_json);
+        free(buf);
+        return err;
+    }
+    size_t out_len = data_len + 64;
+    char *out = malloc(out_len);
+    if (!out) { free(buf); return httpd_resp_send_500(req); }
+    snprintf(out, out_len, "{\"ok\":true,\"data\":%s,\"count\":%d}", buf, found);
     esp_err_t err = httpd_resp_sendstr(req, out);
     free(buf);
     free(out);
     return err;
 }
+
 
 static esp_err_t wifi_profiles_get(httpd_req_t *req)
 {
@@ -1258,6 +1342,71 @@ static esp_err_t factory_post(httpd_req_t *req)
     return ESP_OK;
 }
 
+static esp_err_t logs_export_get(httpd_req_t *req)
+{
+    if (!authorized(req)) return deny(req);
+    char query[64] = {0}, kind[20] = "system";
+    if (httpd_req_get_url_query_str(req, query, sizeof(query)) == ESP_OK)
+        httpd_query_key_value(query, "kind", kind, sizeof(kind));
+    const char *download_name = (strcmp(kind, "runtime") == 0 || strcmp(kind, "fault") == 0) ?
+                                "attachment; filename=wangzai-log.csv" :
+                                "attachment; filename=wangzai-log.txt";
+    httpd_resp_set_hdr(req, "Content-Disposition", download_name);
+    httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+    if (strcmp(kind, "runtime") == 0) {
+        history_sample_t *samples = malloc(HIST_POINTS * sizeof(*samples));
+        if (!samples) return httpd_resp_send_500(req);
+        size_t count = app_state_history(samples);
+        httpd_resp_set_type(req, "text/csv; charset=utf-8");
+        httpd_resp_sendstr_chunk(req, "时间(ms),温度(℃),电池温度(℃),电压(V),电流(A),功率(W),占空比(%)\n");
+        char line[180], a[24], b[24], c[24], d[24], e[24];
+        for (size_t i = 0; i < count; ++i) {
+            history_sample_t *p = &samples[i];
+            if (p->temp_centi == INT16_MIN) a[0] = 0; else snprintf(a, sizeof(a), "%.2f", p->temp_centi / 100.0);
+            if (p->batt_centi == INT16_MIN) b[0] = 0; else snprintf(b, sizeof(b), "%.2f", p->batt_centi / 100.0);
+            if (!p->mv) c[0] = d[0] = e[0] = 0;
+            else { snprintf(c, sizeof(c), "%.3f", p->mv / 1000.0); snprintf(d, sizeof(d), "%.3f", p->ma / 1000.0); snprintf(e, sizeof(e), "%.2f", p->power_centi / 100.0); }
+            int n = snprintf(line, sizeof(line), "%lu,%s,%s,%s,%s,%s,%u\n", (unsigned long)p->ms, a, b, c, d, e, p->duty);
+            if (n > 0) httpd_resp_send_chunk(req, line, n);
+        }
+        free(samples);
+    } else if (strcmp(kind, "fault") == 0) {
+        httpd_resp_set_type(req, "text/csv; charset=utf-8");
+        httpd_resp_sendstr_chunk(req, "时间,故障代码,故障标题,详情,运行秒数\n");
+        char line[320];
+        for (int i = 0; i < fault_log_count(); ++i) {
+            fault_log_entry_t f;
+            if (!fault_log_get(i, &f)) continue;
+            int n = snprintf(line, sizeof(line), "%lld,%s,%s,%s,%lu\n", (long long)f.epoch, f.code, f.title, f.detail, (unsigned long)f.uptime_s);
+            if (n > 0) httpd_resp_send_chunk(req, line, n);
+        }
+    } else if (strcmp(kind, "error") == 0) {
+        const size_t cap = 120 * 160 + 1;
+        char *all = malloc(cap);
+        if (!all) return httpd_resp_send_500(req);
+        log_capture_read(all, cap);
+        httpd_resp_set_type(req, "text/plain; charset=utf-8");
+        char *line = all;
+        while (line && *line) {
+            char *end = strchr(line, '\n');
+            if (end) *end = 0;
+            if ((line[0] == 'E' || line[0] == 'W') && *line) { httpd_resp_sendstr_chunk(req, line); httpd_resp_sendstr_chunk(req, "\n"); }
+            if (!end) break;
+            line = end + 1;
+        }
+        free(all);
+    } else {
+        const size_t cap = 120 * 160 + 1;
+        char *buf = malloc(cap);
+        if (!buf) return httpd_resp_send_500(req);
+        log_capture_read(buf, cap);
+        httpd_resp_set_type(req, "text/plain; charset=utf-8");
+        httpd_resp_send_chunk(req, buf, strlen(buf));
+        free(buf);
+    }
+    return httpd_resp_send_chunk(req, NULL, 0);
+}
+
 static esp_err_t logs_get(httpd_req_t *req)
 {
     if (!authorized(req)) return deny(req);
@@ -1400,6 +1549,7 @@ static httpd_uri_t URIS[] = {
     { .uri = "/api/v1/system/poweroff", .method = HTTP_POST, .handler = poweroff_post },
     { .uri = "/api/v1/system/factory-reset", .method = HTTP_POST, .handler = factory_post },
     { .uri = "/api/v1/logs", .method = HTTP_GET, .handler = logs_get },
+    { .uri = "/api/v1/logs/export", .method = HTTP_GET, .handler = logs_export_get },
     { .uri = "/api/v1/events", .method = HTTP_GET, .handler = events_get },
     { .uri = "/*", .method = HTTP_GET, .handler = catch_all },
 };

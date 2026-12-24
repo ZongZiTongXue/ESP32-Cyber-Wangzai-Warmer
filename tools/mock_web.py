@@ -16,7 +16,7 @@ STATUS = {
     "timer_min": 120, "timer_active": True, "timer_left_s": 5400,
     "ssid": "ESP-ZY", "ip": "192.168.1.23", "rssi": -58, "wifi": True,
     "ap": False, "web_enabled": True, "fault": "", "uptime": 3720,
-    "device_name": "旺仔智能暖手罐 Pro", "free_heap": 240000, "version": "3.2.9",
+    "device_name": "旺仔智能暖手罐 Pro", "free_heap": 240000, "version": "3.3.1",
     "hardware_revision": "3.0.0", "chip": "ESP32-C3", "idf_version": "v6.1",
     "mac": "AC:A7:04:11:22:33", "build_date": "2026/12/13 00:20:00",
     "mem_min_free": 182000, "storage_used": 1572080, "storage_total": 1770000,
@@ -45,6 +45,8 @@ CONFIG = {
     "temp_offset": 0, "voltage_offset": 0, "current_offset_ma": 0, "current_reversed": False,
     "wifi_tx_dbm": 20, "overvoltage_mv": 8500, "power_limit_w": 18, "reserve_min": 30, "weather_city": "",
     "has_uapi_key": False,
+    "screen_title": "", "boot_line1": "暖意正在路上", "boot_line2": "准备好暖和了吗",
+    "auto_heat": False, "simple_temp": False,
 }
 
 FAULTS = [
@@ -58,7 +60,7 @@ RESETS = [
     {"code": 7, "name": "掉电复位"},
 ]
 
-HISTORY = [[i * 5, 40 + (i % 20) * 0.12 + (i // 20) * 0.03] for i in range(359, -1, -1)]
+HISTORY = [[i * 5, 40 + (i % 20) * 0.12 + (i // 20) * 0.03, 14.0 + ((i % 18) - 9) * 0.18] for i in range(359, -1, -1)]
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -95,6 +97,13 @@ class Handler(BaseHTTPRequestHandler):
                     {"ssid": "ESP-ZY", "current": True},
                     {"ssid": "MyHome", "current": False},
                 ]}}))
+            if path == "/api/v1/logs/export":
+                kind = self.path.split("kind=", 1)[1] if "kind=" in self.path else "system"
+                if kind == "runtime":
+                    return self._send(200, "时间(ms),温度(℃),功率(W)\n0,42.50,14.00\n", "text/csv; charset=utf-8")
+                if kind == "fault":
+                    return self._send(200, "时间,故障代码,故障标题,详情,运行秒数\n2026-12-12 21:10,E03,加热回路异常,模拟记录,120\n", "text/csv; charset=utf-8")
+                return self._send(200, "W (5210) 网络: 模拟告警\nE (9000) 主控: 模拟错误\n", "text/plain; charset=utf-8")
             if path == "/api/v1/logs":
                 lines = "\n".join([
                     "I (3120) 主控: 阶段：加热已关闭",

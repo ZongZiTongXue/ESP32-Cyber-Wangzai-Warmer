@@ -24,6 +24,7 @@
 #include "lwip/sockets.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "freertos/semphr.h"
 
 static const char *TAG = "网络";
 static esp_netif_t *s_sta_netif;
@@ -43,6 +44,7 @@ static bool s_prov_connected;
 static bool s_sntp_started;
 static bool s_boot_scanning;
 static volatile bool s_inited;
+static SemaphoreHandle_t s_scan_lock;
 
 static bool paused(void)
 {
@@ -125,26 +127,40 @@ static void profile_add(const char *ssid, const char *pass)
 static bool profile_best(char *ssid, size_t slen, char *pass, size_t plen)
 {
     if (s_profile_count <= 0) return false;
-    wifi_scan_config_t sc = { 0 };
-    if (esp_wifi_scan_start(&sc, true) != ESP_OK) return false;
-    uint16_t count = 16;
-    wifi_ap_record_t recs[16];
-    if (esp_wifi_scan_get_ap_records(&count, recs) != ESP_OK) return false;
-    int best = -1, best_rssi = -127;
-    for (int i = 0; i < count; i++) {
-        for (int j = 0; j < s_profile_count; j++) {
-            if (strcmp((const char *)recs[i].ssid, s_profiles[j].ssid) == 0 &&
-                recs[i].rssi > best_rssi) {
-                best = j;
-                best_rssi = recs[i].rssi;
+    if (!s_scan_lock) s_scan_lock = xSemaphoreCreateMutex();
+    if (!s_scan_lock || xSemaphoreTake(s_scan_lock, pdMS_TO_TICKS(100)) != pdTRUE) return false;
+
+    bool found = false;
+    wifi_scan_config_t sc = {
+        .show_hidden = true,
+        .scan_type = WIFI_SCAN_TYPE_ACTIVE,
+        .scan_time.active.min = 100,
+        .scan_time.active.max = 300,
+    };
+    if (esp_wifi_scan_start(&sc, true) == ESP_OK) {
+        uint16_t count = 16;
+        wifi_ap_record_t recs[16];
+        if (esp_wifi_scan_get_ap_records(&count, recs) == ESP_OK) {
+            int best = -1, best_rssi = -127;
+            for (int i = 0; i < count; i++) {
+                for (int j = 0; j < s_profile_count; j++) {
+                    if (strcmp((const char *)recs[i].ssid, s_profiles[j].ssid) == 0 &&
+                        recs[i].rssi > best_rssi) {
+                        best = j;
+                        best_rssi = recs[i].rssi;
+                    }
+                }
+            }
+            if (best >= 0) {
+                strlcpy(ssid, s_profiles[best].ssid, slen);
+                strlcpy(pass, s_profiles[best].pass, plen);
+                ESP_LOGI(TAG, "自动选择最强 WiFi：%s (%d dBm)", ssid, best_rssi);
+                found = true;
             }
         }
     }
-    if (best < 0) return false;
-    strlcpy(ssid, s_profiles[best].ssid, slen);
-    strlcpy(pass, s_profiles[best].pass, plen);
-    ESP_LOGI(TAG, "自动选择最强 WiFi：%s (%d dBm)", ssid, best_rssi);
-    return true;
+    xSemaphoreGive(s_scan_lock);
+    return found;
 }
 
 void wifi_mgr_start_sntp(void)
@@ -418,6 +434,7 @@ void wifi_mgr_init(void)
     ESP_ERROR_CHECK(esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID, event_handler, NULL));
     ESP_ERROR_CHECK(esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, event_handler, NULL));
     ESP_ERROR_CHECK(esp_wifi_set_storage(WIFI_STORAGE_RAM));
+    s_scan_lock = xSemaphoreCreateMutex();
 
     esp_timer_create_args_t retry_args = {
         .callback = retry_timer_cb,
@@ -726,28 +743,70 @@ int wifi_mgr_profiles(char ssids[][33], int max)
     return n;
 }
 
-int wifi_mgr_scan(char *out, size_t len){
-    if (paused()) { snprintf(out, len, "[]"); return 0; }
-    ensure_started(s_ap_running);
-    wifi_scan_config_t sc = { 0 };
-    if (esp_wifi_scan_start(&sc, true) != ESP_OK) {
-        snprintf(out, len, "[]");
-        return 0;
+static size_t append_json_ssid(char *out, size_t len, size_t off, const uint8_t *ssid)
+{
+    if (off >= len) return off;
+    for (size_t i = 0; i < 32 && ssid[i] != 0 && off + 2 < len; i++) {
+        uint8_t ch = ssid[i];
+        if (ch == '\"' || ch == '\\') {
+            out[off++] = '\\';
+            out[off++] = (char)ch;
+        } else if (ch >= 0x20 && ch != 0x7f) {
+            out[off++] = (char)ch;
+        } else {
+            out[off++] = '?';
+        }
     }
-    uint16_t count = 20;
-    wifi_ap_record_t recs[20];
-    if (esp_wifi_scan_get_ap_records(&count, recs) != ESP_OK) {
-        snprintf(out, len, "[]");
-        return 0;
-    }
-    size_t off = 0;
-    off += snprintf(out + off, len - off, "[");
-    for (int i = 0; i < count && off < len - 80; i++) {
-        off += snprintf(out + off, len - off, "%s{\"ssid\":\"%.32s\",\"rssi\":%d,\"auth\":%d}",
-                        i ? "," : "", (const char *)recs[i].ssid, recs[i].rssi, recs[i].authmode);
-    }
-    snprintf(out + off, len - off, "]");
-    return count;
+    if (off < len) out[off] = 0;
+    return off;
+}
+
+int wifi_mgr_scan(char *out, size_t len)
+{
+    if (!out || len < 4) return -1;
+    snprintf(out, len, "[]");
+    if (paused()) return -2;
+    if (!s_inited) return -3;
+    if (!s_scan_lock) s_scan_lock = xSemaphoreCreateMutex();
+    if (!s_scan_lock || xSemaphoreTake(s_scan_lock, 0) != pdTRUE) return -4;
+
+    int result = -5;
+    do {
+        ensure_started(s_ap_running);
+        if (!s_started) break;
+        wifi_scan_config_t sc = {
+            .show_hidden = true,
+            .scan_type = WIFI_SCAN_TYPE_ACTIVE,
+            .scan_time.active.min = 100,
+            .scan_time.active.max = 300,
+        };
+        esp_err_t err = esp_wifi_scan_start(&sc, true);
+        if (err != ESP_OK) {
+            ESP_LOGW(TAG, "WiFi 扫描启动失败：%s", esp_err_to_name(err));
+            break;
+        }
+        uint16_t count = 32;
+        wifi_ap_record_t recs[32];
+        err = esp_wifi_scan_get_ap_records(&count, recs);
+        if (err != ESP_OK) {
+            ESP_LOGW(TAG, "WiFi 扫描结果读取失败：%s", esp_err_to_name(err));
+            result = -6;
+            break;
+        }
+        size_t off = 0;
+        off += (size_t)snprintf(out + off, len - off, "[");
+        uint16_t written = 0;
+        for (uint16_t i = 0; i < count && off + 80 < len; i++) {
+            if (written++) off += (size_t)snprintf(out + off, len - off, ",");
+            off += (size_t)snprintf(out + off, len - off, "{\"ssid\":\"");
+            off = append_json_ssid(out, len, off, recs[i].ssid);
+            off += (size_t)snprintf(out + off, len - off, "\",\"rssi\":%d,\"auth\":%d}", recs[i].rssi, recs[i].authmode);
+        }
+        if (off < len) snprintf(out + off, len - off, "]");
+        result = (int)written;
+    } while (0);
+    xSemaphoreGive(s_scan_lock);
+    return result;
 }
 
 void wifi_mgr_idle_off(void)

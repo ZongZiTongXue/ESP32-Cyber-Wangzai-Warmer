@@ -87,6 +87,8 @@ static uint8_t s_sel;
 static uint8_t s_scroll;
 static uint8_t s_sub_sel;
 static uint8_t s_about_page;
+static uint32_t s_author_start;
+static uint32_t s_temp_save_at;
 static bool s_fault_detail;
 static uint8_t s_fault_index;
 static uint32_t s_fault_scroll_start;
@@ -129,7 +131,7 @@ static void draw_poweroff(void);
 #define CRITICAL_K2_DOUBLE_MS 600U
 static bool s_shutdown_page;
 static bool s_shutdown_overtemp;
-static char s_scroll_title[48];
+static char s_scroll_title[65];
 static uint32_t s_scroll_start;
 static ui_state_t s_last_state = UI_HOME;
 
@@ -332,7 +334,7 @@ static void home_title(char *buf, size_t len)
     app_state_t *st = app_state_get();
     switch (s_title_idx) {
     case 0:
-        strlcpy(buf, "旺仔暖手罐 Pro", len);
+        strlcpy(buf, config_get()->screen_title[0] ? config_get()->screen_title : config_get()->device_name, len);
         break;
     case 1:
         if (!st->heater_on) {
@@ -381,7 +383,7 @@ static void draw_battery_badge(void)
 static void draw_home(void)
 {
     app_state_t *st = app_state_get();
-    char title[48];
+    char title[65];
     home_title(title, sizeof(title));
     if (s_content_idx == 6) {
         strlcpy(title, "时间与天气", sizeof(title));
@@ -854,12 +856,24 @@ static void draw_subpage(void)
     if (s_sub == SUB_ABOUT) {
         u8g2_SetFont(&s_lcd, u8g2_font_wqy12_t_gb2312b);
         if (s_about_page == 0) {
-            u8g2_DrawUTF8(&s_lcd, 4, 30, "旺仔暖手罐 Pro");
+            char about_name[65];
+            strlcpy(about_name, config_get()->screen_title[0] ? config_get()->screen_title : config_get()->device_name, sizeof(about_name));
+            u8g2_DrawUTF8(&s_lcd, 4, 30, about_name);
             u8g2_DrawUTF8(&s_lcd, 4, 46, "版本：v" WANGZAI_VERSION);
             {
-                const char *author = "作者：Wznsg.DIY.zztxa.Top";
-                int ax = marquee_x(author, 124, now_ms(), 4, false);
-                u8g2_DrawUTF8(&s_lcd, ax, 62, author);
+                const char *url = "Wznsg.DIY.zztxa.Top";
+                int left = 4 + u8g2_GetUTF8Width(&s_lcd, "作者：");
+                int travel = (int)u8g2_GetUTF8Width(&s_lcd, url) - (128 - left);
+                int offset = 0;
+                if (travel > 0) {
+                    uint32_t phase = (now_ms() - s_author_start) % (2000U + travel * 40U);
+                    if (phase > 1000) offset = (int)((phase - 1000) / 40);
+                    if (offset > travel) offset = travel;
+                }
+                u8g2_DrawUTF8(&s_lcd, 4, 62, "作者：");
+                u8g2_SetClipWindow(&s_lcd, left, 49, 128, 64);
+                u8g2_DrawUTF8(&s_lcd, left - offset, 62, url);
+                u8g2_SetMaxClipWindow(&s_lcd);
             }
         } else if (s_about_page == 1) {
             char line[48];
@@ -1145,7 +1159,9 @@ static void draw_provision(void)
 {
     draw_title("网页后台");
     u8g2_SetFont(&s_lcd, u8g2_font_wqy12_t_gb2312b);
-    u8g2_DrawUTF8(&s_lcd, 4, 32, "AP：旺仔暖手罐 Pro");
+    char ap_name[80];
+    snprintf(ap_name, sizeof(ap_name), "AP：%s", config_get()->device_name);
+    u8g2_DrawUTF8(&s_lcd, 4, 32, ap_name);
 
     const char *line2 = "连接设备WiFi后，手机浏览器访问：192.168.4.1，即可进入后台！";
     u8g2_SetFont(&s_lcd, u8g2_font_wqy15_t_gb2312b);
@@ -1554,6 +1570,7 @@ static void open_sub(sub_kind_t kind)
     s_sub = kind;
     s_sub_sel = 0;
     s_about_page = 0;
+    s_author_start = now_ms();
     s_fault_detail = false;
     s_fault_index = 0;
     s_help_detail = false;
@@ -1798,6 +1815,7 @@ static void handle_subpage(btn_event_t ev)
     if (s_sub == SUB_ABOUT) {
         if (ev == BTN_K1_SHORT) s_about_page = (s_about_page + 6) % 7;
         if (ev == BTN_K2_SHORT) s_about_page = (s_about_page + 1) % 7;
+        if (s_about_page == 0) s_author_start = now_ms();
         if (ev == BTN_K1_LONG) s_state = UI_SETTINGS;
         return;
     }
@@ -2122,6 +2140,21 @@ static void handle_event(btn_event_t ev)
 
     switch (s_state) {
     case UI_HOME:
+        if (cfg->simple_temp && (ev == BTN_K1_SHORT || ev == BTN_K2_SHORT)) {
+            float target = cfg->setpoint_c + (ev == BTN_K1_SHORT ? -1.0f : 1.0f);
+            if (target < cfg->min_temp) target = cfg->min_temp;
+            if (target > cfg->max_temp) target = cfg->max_temp;
+            if (target != cfg->setpoint_c) {
+                cfg->setpoint_c = st->setpoint_c = target;
+                s_temp_save_at = now_ms() + 750U; /* 连按合并写入 */
+            }
+            s_content_idx = 0;
+            s_manual_ms = s_content_ms = now_ms();
+            char msg[32];
+            snprintf(msg, sizeof(msg), "目标 %.1f℃", target);
+            toast(msg);
+            return;
+        }
         if (ev == BTN_K1_SHORT) { s_content_idx = (s_content_idx + 6) % 7; s_manual_ms = now_ms(); s_content_ms = now_ms(); }
         if (ev == BTN_K2_SHORT) { s_content_idx = (s_content_idx + 1) % 7; s_manual_ms = now_ms(); s_content_ms = now_ms(); }
         if (ev == BTN_K1_LONG) { s_state = UI_SETTINGS; s_sel = 0; s_scroll = 0; }
@@ -2176,9 +2209,6 @@ static uint32_t content_dwell_ms(void)
 }
 
 static bool s_ind_active;
-static bool s_ind_on;
-static bool s_ind_fault;
-static uint32_t s_ind_ms;
 static uint32_t s_fault_since;
 static uint32_t s_warn_since;
 
@@ -2195,6 +2225,9 @@ static void fault_indicator_update(void)
     /* 低电时保留屏幕和手动照明，退出自动指示并清空旧闪烁计时。 */
     if (st->network_paused || st->battery_low || st->battery_critical || st->battery_shutdown ||
         strcmp(st->fault, "电量过低") == 0) {
+        fault = warning = false;
+    }
+    if (!config_get()->fault_flash_enabled) {
         fault = warning = false;
     }
     /* 故障要持续 300ms、警告要持续 3 秒才闪，
@@ -2216,14 +2249,7 @@ static void fault_indicator_update(void)
     if (active) {
         if (!s_ind_active) {
             s_ind_active = true;
-            s_ind_fault = fault_active;
-            s_ind_on = true;
-            s_ind_ms = now;
             flashlight_indicator(true);
-        } else if (now - s_ind_ms >= (s_ind_fault ? 120U : 600U)) {
-            s_ind_ms = now;
-            s_ind_on = !s_ind_on;
-            flashlight_indicator(s_ind_on);
         }
     } else if (s_ind_active) {
         s_ind_active = false;
@@ -2262,6 +2288,10 @@ static void ui_loop(void *arg)
 
         fault_indicator_update();
         uint32_t now = now_ms();
+        if (s_temp_save_at && (int32_t)(now - s_temp_save_at) >= 0) {
+            s_temp_save_at = 0;
+            config_save();
+        }
         if (s_state == UI_POWEROFF && (int32_t)(now - s_poweroff_until) >= 0) {
             power_off();
         }
@@ -2478,31 +2508,52 @@ void ui_init(i2c_master_bus_handle_t bus)
 
     u8g2_SetContrast(&s_lcd, config_get()->contrast);
 
-    /* 上电整屏点亮一小会儿，确认命令/电荷泵真的生效 */
-    u8g2_ClearBuffer(&s_lcd);
-    u8g2_DrawBox(&s_lcd, 0, 0, 128, 64);
-    u8g2_SendBuffer(&s_lcd);
-    vTaskDelay(pdMS_TO_TICKS(300));
-    u8g2_ClearBuffer(&s_lcd);
+    ui_set_rotation(config_get()->rotate180);
+}
 
-    s_title_ms = now_ms();
-    s_content_ms = now_ms();
-    s_scroll_start = now_ms();
-    s_activity_ms = now_ms();
-    s_blink_ms = now_ms();
+/* 短句居中，长句在分配的时段内从首字平移到末字，两端略停。 */
+static void boot_text(const char *text, int baseline, uint32_t elapsed, uint32_t duration)
+{
+    int width = (int)u8g2_GetUTF8Width(&s_lcd, text);
+    int x = (128 - width) / 2;
+    if (width > 128) {
+        uint32_t hold = duration / 7;
+        uint32_t span = duration - 2 * hold;
+        uint32_t travel = elapsed > hold ? elapsed - hold : 0;
+        if (travel > span) travel = span;
+        x = -(int)((width - 128) * travel / span);
+    }
+    u8g2_DrawUTF8(&s_lcd, x, baseline, text);
+}
 
+bool ui_boot_frame(uint32_t elapsed)
+{
+    if (!s_ready) return false;
+    const config_t *cfg = config_get();
+    const app_state_t *st = app_state_get();
+    const char *status = elapsed < 550 ? "正在初始化传感器" :
+                         elapsed < 1100 ? "正在检查电池" :
+                         elapsed < 1550 ? "正在检查温度" :
+                         st->sensors_ready_ms && heater_is_ready() ? "准备就绪" : "请检查传感器";
     u8g2_ClearBuffer(&s_lcd);
     u8g2_SetFont(&s_lcd, u8g2_font_wqy15_t_gb2312b);
-    int tw = (int)u8g2_GetUTF8Width(&s_lcd, "旺仔暖手罐 Pro");
-    u8g2_DrawUTF8(&s_lcd, (128 - tw) / 2, 15, "旺仔暖手罐 Pro");
-    u8g2_SetFont(&s_lcd, u8g2_font_helvB18_tf);
-    int lw = (int)u8g2_GetUTF8Width(&s_lcd, "Loading...");
-    u8g2_DrawUTF8(&s_lcd, (128 - lw) / 2, 50, "Loading...");
+    boot_text(cfg->device_name, 15, elapsed, UI_BOOT_MS);
+    u8g2_SetFont(&s_lcd, u8g2_font_wqy12_t_gb2312b);
+    boot_text(status, 31, elapsed, UI_BOOT_MS);
+    u8g2_DrawFrame(&s_lcd, 6, 37, 116, 7);
+    uint32_t fill = elapsed >= 1750 ? 112 : 112 * elapsed / 1750;
+    if (fill) u8g2_DrawBox(&s_lcd, 8, 39, fill, 3);
+    bool two = cfg->boot_line1[0] && cfg->boot_line2[0];
+    uint32_t slot = two ? UI_BOOT_MS / 2 : UI_BOOT_MS;
+    const char *text = (!cfg->boot_line1[0] || (two && elapsed >= slot)) ? cfg->boot_line2 : cfg->boot_line1;
+    boot_text(text, 61, elapsed % slot, slot);
     u8g2_SendBuffer(&s_lcd);
+    return true;
 }
 
 void ui_task_start(void)
 {
+    s_title_ms = s_content_ms = s_scroll_start = s_activity_ms = s_blink_ms = now_ms();
     /* 屏幕坏掉也要保留按键状态机，否则整机无法操作 */
     if (!s_ready) ESP_LOGW("屏幕", "OLED 未就绪，仅运行按键逻辑");
     xTaskCreate(ui_loop, "ui", 5120, NULL, 4, NULL);

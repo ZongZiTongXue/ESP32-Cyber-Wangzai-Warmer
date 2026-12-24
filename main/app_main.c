@@ -5,6 +5,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "esp_log.h"
+#include "esp_timer.h"
 #include "esp_system.h"
 #include "esp_app_desc.h"
 #include "driver/gpio.h"
@@ -102,12 +103,13 @@ void app_main(void)
     ui_init(bus);
     ESP_LOGI(TAG, "阶段：屏幕就绪");
 
-    /* 在 Loading 的 2 秒里先读一次传感器，进入主页就能看到温度 */
+    /* 动画和传感器初始化并行，按真实时间计时，避免逐帧叠加 I2C 延迟。 */
+    int64_t boot_us = esp_timer_get_time();
+    bool display_ok = ui_boot_frame(0);
     sensor_start();
 
-    /* 开机加载 0.8 秒；期间长按 K1，加载结束后强制开 AP（即使配过 WiFi） */
     gpio_config_t k1_cfg = {
-        .pin_bit_mask = 1ULL << PIN_KEY1,
+        .pin_bit_mask = (1ULL << PIN_KEY1) | (1ULL << PIN_KEY2),
         .mode = GPIO_MODE_INPUT,
         .pull_up_en = GPIO_PULLUP_ENABLE,
         .pull_down_en = GPIO_PULLDOWN_DISABLE,
@@ -116,8 +118,10 @@ void app_main(void)
     gpio_config(&k1_cfg);
 
     bool k1_long = false;
-    int low_ms = 0;
-    for (int i = 0; i < 16; i++) {
+    bool skip_heat = !display_ok || rr != ESP_RST_POWERON || heat_err != ESP_OK;
+    int64_t k1_since = 0;
+    uint32_t next_frame = 50;
+    while (true) {
         /* 首次有效采样已欠压时，不进入按键、联网和加热流程。 */
         app_state_t *st = app_state_get();
         if (must_power_off(st->ina_ok, st->bus_v, config_get())) {
@@ -126,23 +130,31 @@ void app_main(void)
             power_off();
             return;
         }
+        int64_t now = esp_timer_get_time();
+        uint32_t elapsed = (uint32_t)((now - boot_us) / 1000);
         if (gpio_get_level(PIN_KEY1) == 0) {
-            low_ms += 50;
-            if (low_ms >= 650) k1_long = true;
+            if (!k1_since) k1_since = now;
+            if (now - k1_since >= 650000) k1_long = true;
+            skip_heat = true;
         } else {
-            low_ms = 0;
+            k1_since = 0;
         }
-        vTaskDelay(pdMS_TO_TICKS(50));
+        if (!gpio_get_level(PIN_KEY2) || overvoltage_latched(false, st->ina_ok, st->bus_v, config_get()))
+            skip_heat = true;
+        if (elapsed >= UI_BOOT_MS) break;
+        if (display_ok && elapsed >= next_frame) {
+            ui_boot_frame(elapsed);
+            next_frame = elapsed + 50;
+        }
+        vTaskDelay(pdMS_TO_TICKS(10));
     }
     ESP_LOGI(TAG, "阶段：加载完成，K1 %s", k1_long ? "长按" : "未长按");
 
     ESP_LOGI(TAG, "阶段：初始化按键");
     buttons_init();
 
-    /* 控温和屏幕先跑起来：主页在 0.8 秒加载结束后立刻出现，
-       不再等下面的网页/云端/WiFi 初始化（启动扫描要 1–3 秒）。
-       网络初始化期间按键里凡是碰 WiFi 的动作都会被挡掉。 */
-    control_start();
+    /* 控温和屏幕优先于网络，恢复供电可能与按电源键产生相同的上电原因。 */
+    control_start(config_get()->auto_heat && !skip_heat);
     if (app_state_get()->battery_shutdown) return;
     ui_task_start();
     ESP_LOGI(TAG, "阶段：屏幕循环已启动");

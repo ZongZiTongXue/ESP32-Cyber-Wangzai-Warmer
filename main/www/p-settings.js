@@ -19,6 +19,17 @@
           <input class="input" id="devName" value="${esc(cfg.device_name || '旺仔智能暖手罐 Pro')}">
         </div>
         <div class="field">
+          <label for="screenTitle">主界面标题</label>
+          <input class="input" id="screenTitle" placeholder="留空跟随设备名称" value="${esc(cfg.screen_title || '')}">
+          <p class="hint">首页标题留空时跟随设备名称，开机第一行始终显示设备名称。</p>
+        </div>
+        <div class="field">
+          <label for="bootLine1">开机短句</label>
+          <input class="input" id="bootLine1" value="${esc(cfg.boot_line1 ?? '暖意正在路上')}" placeholder="第一句">
+          <input class="input" id="bootLine2" style="margin-top:8px" value="${esc(cfg.boot_line2 ?? '准备好暖和了吗')}" placeholder="第二句（可选）">
+          <p class="hint">两句各显示约 1 秒，只填一句时全程显示。超长文本会自动滚动。</p>
+        </div>
+        <div class="field">
           <label>自动息屏</label>
           <select id="screenOff">
             ${screenOpts.map((v) => `<option value="${v}" ${Number(cfg.screen_off) === v ? 'selected' : ''}>${v === 0 ? '常亮' : v + ' 秒'}</option>`).join('')}
@@ -173,6 +184,19 @@
         </div>
       </section>
 
+      <details class="card more-details log-section">
+        <summary><span class="log-heading"><i class="log-bar"></i><strong>日志导出</strong></span><span class="muted">下载文件</span></summary>
+        <div class="details-body">
+          <p class="hint">运行数据包含最近 30 分钟的采样，故障记录为持久化故障历史，错误日志包含最近的警告和错误行。</p>
+          <div class="actions">
+            <button class="btn" data-act="log-export" data-kind="runtime">运行数据 CSV</button>
+            <button class="btn" data-act="log-export" data-kind="fault">故障记录 CSV</button>
+            <button class="btn" data-act="log-export" data-kind="error">错误日志 TXT</button>
+            <button class="btn" data-act="log-export" data-kind="system">完整系统日志 TXT</button>
+          </div>
+        </div>
+      </details>
+
       <div class="section-title"><h2>系统升级</h2><span id="otaVer">v${S ? S.version : '—'}</span></div>
       <section class="card">
         <input id="otaFile" type="file" accept=".bin" hidden>
@@ -186,6 +210,14 @@
         <div class="progress"><i id="otaProgress"></i></div>
         <div class="progress-text" id="otaPercent">等待选择固件</div>
         <p class="hint">解压后选择 PCB 3.0.0 的 OTA 或同分区通用 .bin 文件。网页只更新应用，保留设备配置。请保持供电，等待自动重启。</p>
+      </section>
+
+      <div class="section-title"><h2>简易模式</h2><span>并列设置</span></div>
+      <section class="card">
+        <div class="row"><span class="label">开机自启动</span><span class="muted">${cfg.auto_heat ? '已开启' : '已关闭'}</span></div>
+        <div class="row"><span class="label">简易调温</span><span class="muted">${cfg.simple_temp ? '已开启' : '已关闭'}</span></div>
+        <div class="actions"><button class="btn primary block" data-act="simple-page">打开简易模式</button></div>
+        <p class="hint">简易模式需要先阅读须知。开机自启动和短按调温都默认关闭。</p>
       </section>
 
       <div class="section-title"><h2>高级设置</h2><span>仅限调试/扩展</span></div>
@@ -278,6 +310,22 @@
     } catch (e) {
       box.textContent = '日志读取失败';
     }
+  }
+
+  async function exportLog(kind) {
+    const pin = localStorage.getItem('pin');
+    const headers = pin ? { 'X-Device-PIN': pin } : {};
+    try {
+      const res = await fetch('/api/v1/logs/export?kind=' + encodeURIComponent(kind), { headers });
+      if (!res.ok) throw new Error('http');
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'wangzai-' + kind + '-' + new Date().toISOString().slice(0, 10) + (kind === 'runtime' || kind === 'fault' ? '.csv' : '.txt');
+      document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+      W.toast('日志已导出');
+    } catch (e) { W.toast('日志导出失败'); }
   }
 
   async function loadFaults() {
@@ -376,6 +424,41 @@
     W.toast('设备没有回应，请手动刷新');
   }
 
+  function renderSimple() {
+    W.view.innerHTML = '<section class="card adv-panel"><div class="section-title"><h2>简易模式须知</h2><span>启用前请阅读</span></div>' +
+      '<p class="hint"><strong>开机就可能加热。</strong> 开机自启动会在冷启动且保护条件通过时，按目标温度尝试加热。误按电源键也可能触发。请勿在包内、被褥中或无人看管时使用。</p>' +
+      '<p class="hint"><strong>短按会直接改变温度。</strong> 简易调温启用后，主界面短按 K1/K2 会立即降低或提高 1℃，误触可能导致烫伤。</p>' +
+      '<p class="hint">开机动画期间按住 K2 可跳过本次自启动。长按 K1 进入设置，长按 K1 + K2 仍可启停加热。</p>' +
+      '<div class="actions"><button class="btn" data-act="simple-back">返回设置</button><button class="btn primary" data-act="simple-agree">已阅读并同意</button></div></section>';
+  }
+
+  W.page('simple', {
+    render: renderSimple,
+    actions: {
+      'simple-back'() { location.hash = '#/settings'; },
+      async 'simple-agree'(button) {
+        button.disabled = true;
+        const r = await W.api('/config');
+        button.disabled = false;
+        if (!r.ok) return W.toast('读取设置失败，请重试');
+        W.C = r.data;
+        const toggle = (id, title, checked) => '<div class="row"><label class="label" for="' + id + '">' + title + '</label><label class="switch"><input type="checkbox" id="' + id + '" ' + (checked ? 'checked' : '') + '><span class="switch-track"><span class="switch-thumb"></span></span></label></div>';
+        W.view.innerHTML = '<div class="section-title"><h2>简易模式</h2><span>默认关闭</span></div>' +
+          '<section class="card adv-panel">' + toggle('autoHeat', '开机自启动', W.C.auto_heat) + '<p class="hint">下次冷启动尝试一次，低电、传感器异常、保护触发、调试模式、升级重启或按住 K2 时会跳过。</p></section>' +
+          '<section class="card adv-panel">' + toggle('simpleTemp', '简易调温', W.C.simple_temp) + '<p class="hint">主界面短按 K1 降低 1℃，K2 提高 1℃。关闭后恢复翻页。长按设置和长按组合启停不变。</p></section>' +
+          '<div class="actions"><button class="btn" data-act="simple-back">返回设置</button><button class="btn primary" data-act="simple-save">保存简易模式</button></div>';
+      },
+      async 'simple-save'(button) {
+        button.disabled = true;
+        const r = await W.api('/config', { method: 'PATCH', body: JSON.stringify({ auto_heat: $('#autoHeat').checked, simple_temp: $('#simpleTemp').checked, simple_ack: true }) });
+        button.disabled = false;
+        if (!r.ok) return W.toast(r.error || '简易模式保存失败');
+        W.toast('简易模式已保存');
+        location.hash = '#/settings';
+      },
+    },
+  });
+
   W.page('settings', {
     render: renderSettings,
     onLive,
@@ -384,10 +467,17 @@
       async 'save-device'() {
         const body = {
           device_name: $('#devName').value.trim(),
+          screen_title: $('#screenTitle').value.trim(),
+          boot_line1: $('#bootLine1').value.trim(),
+          boot_line2: $('#bootLine2').value.trim(),
           screen_off: Number($('#screenOff').value),
           rotate: $('#rotate').value === '1',
           pin_enabled: $('#pinEnabled').value === '1',
         };
+        if (!$('#devName').value.trim()) return W.toast('请输入设备名称');
+        for (const [id, label, max] of [['devName', '设备名称', 32], ['screenTitle', '标题', 64], ['bootLine1', '第一句', 64], ['bootLine2', '第二句', 64]]) {
+          if (new Blob([$('#' + id).value]).size > max) return W.toast(label + '过长，请缩短');
+        }
         const pin = $('#pinValue').value.trim();
         if (pin) body.pin = pin;
         const r = await W.api('/config', { method: 'PATCH', body: JSON.stringify(body) });
@@ -395,7 +485,7 @@
           W.toast('设备设置已保存');
           const c = await W.api('/config');
           if (c.ok) W.C = c.data;
-        }
+        } else W.toast(r.error || '设备设置保存失败');
       },
       async 'save-advanced'() {
         const reportS = Math.max(5, Math.min(15, Number($('#reportS').value) || 5));
@@ -544,6 +634,7 @@
         xhr.send(file);
       },
       'log-refresh'() { return loadLogs(); },
+      'log-export'(el) { return exportLog(el.dataset.kind); },
       'fault-refresh'() { return loadFaults(); },
       'reset-refresh'() { return loadResets(); },
       async 'fault-clear'() {
@@ -562,6 +653,7 @@
           loadResets();
         }
       },
+      'simple-page'() { location.hash = '#/simple'; },
       'advanced-page'() {
         W.advUnlocked = false;
         location.hash = '#/advanced';

@@ -3,7 +3,7 @@
 # 🔥 旺仔暖手罐 Pro 🔥
 ### 伪装成未开封旺仔牛奶的赛博朋克智能暖手宝 ✨
 
-**当前版本：PCB 3.0.0 · 固件 3.2.9**
+**当前版本：PCB 3.0.0 · 固件 3.3.1**
 
 > *外表是可可爱爱的童年回忆，内心是硬核极客的赛博浪漫。*
 
@@ -19,11 +19,11 @@
 
 ---
 
-## 📢 [固件 3.2.9 更新公告](https://github.com/ZongZiTongXue/ESP32-Cyber-Wangzai-Warmer/releases/tag/3.2.9)
+## 📢 [固件 3.3.1 更新公告](https://github.com/ZongZiTongXue/ESP32-Cyber-Wangzai-Warmer/releases/tag/3.3.1)
 
 **仅适用于 PCB 3.0.0。** 3.2.6 可直接升级。新版默认限功率 18 W，调整了 2S 电池的过压、低压保护和 Wi-Fi 发射上限，并在高级设置中加入电流采样反向选项。
 
-[从 3.2.6 网页升级 · 下载 OTA 固件](https://github.com/ZongZiTongXue/ESP32-Cyber-Wangzai-Warmer/releases/download/3.2.9/Wangzai_HandWarmer_3.0.0_3.2.9_OTA_ONLY.bin)　｜　[新芯片或 USB 重刷 · 下载完整固件](https://github.com/ZongZiTongXue/ESP32-Cyber-Wangzai-Warmer/releases/download/3.2.9/Wangzai_HandWarmer_3.0.0_3.2.9_FULL_0x0000.bin)
+[从 3.2.6 网页升级 · 下载 OTA 固件](https://github.com/ZongZiTongXue/ESP32-Cyber-Wangzai-Warmer/releases/download/3.3.1/Wangzai_HandWarmer_3.0.0_3.3.1_OTA_ONLY.bin)　｜　[新芯片或 USB 重刷 · 下载完整固件](https://github.com/ZongZiTongXue/ESP32-Cyber-Wangzai-Warmer/releases/download/3.3.1/Wangzai_HandWarmer_3.0.0_3.3.1_FULL_0x0000.bin)
 
 完整固件从地址 `0x0000` 写入会覆盖已有配置。请先阅读[烧录说明](./docs/构建与烧录.md)。
 
@@ -146,14 +146,14 @@ idf.py set-target esp32c3
 idf.py build flash monitor
 ```
 
-请先停止加热并保持供电稳定。从 [3.2.9 发布页](https://github.com/ZongZiTongXue/ESP32-Cyber-Wangzai-Warmer/releases/tag/3.2.9) 或下表下载适合的 `.bin`。GitHub 自动生成的 Source code 压缩包只含源码。
+请先停止加热并保持供电稳定。从 [3.3.1 发布页](https://github.com/ZongZiTongXue/ESP32-Cyber-Wangzai-Warmer/releases/tag/3.3.1) 或下表下载适合的 `.bin`。GitHub 自动生成的 Source code 压缩包只含源码。
 
 | 用途 | 固件直达下载 | 操作 |
 | --- | --- | --- |
-| 从 3.2.6 网页直升 3.2.9 | [`Wangzai_HandWarmer_3.0.0_3.2.9_OTA_ONLY.bin`](https://github.com/ZongZiTongXue/ESP32-Cyber-Wangzai-Warmer/releases/download/3.2.9/Wangzai_HandWarmer_3.0.0_3.2.9_OTA_ONLY.bin) | 设置 → 系统升级，上传后等待自动重启 |
-| 空白芯片首次烧录或 USB 重刷 | [`Wangzai_HandWarmer_3.0.0_3.2.9_FULL_0x0000.bin`](https://github.com/ZongZiTongXue/ESP32-Cyber-Wangzai-Warmer/releases/download/3.2.9/Wangzai_HandWarmer_3.0.0_3.2.9_FULL_0x0000.bin) | 从 `0x0000` 写入，ESP32-C3 / 4 MB / DIO / 80 MHz |
+| 从 3.2.6 网页直升 3.3.1 | [`Wangzai_HandWarmer_3.0.0_3.3.1_OTA_ONLY.bin`](https://github.com/ZongZiTongXue/ESP32-Cyber-Wangzai-Warmer/releases/download/3.3.1/Wangzai_HandWarmer_3.0.0_3.3.1_OTA_ONLY.bin) | 设置 → 系统升级，上传后等待自动重启 |
+| 空白芯片首次烧录或 USB 重刷 | [`Wangzai_HandWarmer_3.0.0_3.3.1_FULL_0x0000.bin`](https://github.com/ZongZiTongXue/ESP32-Cyber-Wangzai-Warmer/releases/download/3.3.1/Wangzai_HandWarmer_3.0.0_3.3.1_FULL_0x0000.bin) | 从 `0x0000` 写入，ESP32-C3 / 4 MB / DIO / 80 MHz |
 
-3.2.6 的网页不能接收完整镜像。两条路径均可直接到 3.2.9，无需中间版本。升级完成后，后续相同板型、相同分区布局的通用固件可同时用于网页 OTA 和首次烧录。
+3.2.6 的网页不能接收完整镜像。两条路径均可直接到 3.3.1，无需中间版本。升级完成后，后续相同板型、相同分区布局的通用固件可同时用于网页 OTA 和首次烧录。
 
 **从地址 0 写入完整镜像会覆盖设备配置。** 已有设备要保留设置请走网页 OTA。旧版关闭限功率的设置会迁移到 18 W，原有 1–30 W 设置保留。详细步骤见[构建与烧录](./docs/构建与烧录.md)。
 

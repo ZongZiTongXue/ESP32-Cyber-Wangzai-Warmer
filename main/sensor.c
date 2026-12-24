@@ -116,19 +116,14 @@ static void sensor_task(void *arg)
 #endif
         if (main_conv || batt_conv) vTaskDelay(pdMS_TO_TICKS(ds_wait_ms(cfg->ds18b20_level)));
 
+        bool main_ok = false, batt_ok = false;
         if (main_conv) {
             float t;
             if (ds18b20_read_temp(&t) && t >= -30.0f && t <= 80.0f) {
                 st->temp_c = t + cfg->temp_offset_c;
                 st->temp_ok = true;
                 s_temp_fail = 0;
-                /* 历史曲线固定 5 秒一个点，360 点覆盖 30 分钟；
-                   不能用 tick 计数，采样周期会随 DS18B20 等级/低电变化。 */
-                uint32_t now_ms = (uint32_t)(esp_timer_get_time() / 1000);
-                if (now_ms - s_hist_last_ms >= 5000U) {
-                    s_hist_last_ms = now_ms;
-                    app_state_push_temp(st->temp_c);
-                }
+                main_ok = true;
             } else {
                 warn_rate("主 DS18B20 读取失败或温度超出 -30~80℃");
                 if (++s_temp_fail >= 3) st->temp_ok = false;
@@ -146,6 +141,7 @@ static void sensor_task(void *arg)
                 st->batt_temp_c = bt;
                 st->batt_temp_ok = true;
                 s_batt_temp_fail = 0;
+                batt_ok = true;
             } else {
                 warn_rate("电池 DS18B20 读取失败或温度超出 -20~80℃");
                 if (++s_batt_temp_fail >= 3) st->batt_temp_ok = false;
@@ -159,6 +155,17 @@ static void sensor_task(void *arg)
         (void)batt_conv;
         (void)s_batt_temp_fail;
 #endif
+
+        uint32_t sample_ms = (uint32_t)(esp_timer_get_time() / 1000);
+        bool complete = main_ok && plausible && st->chip_temp_ok;
+#if CONFIG_WANGZAI_BATT_TEMP
+        complete = complete && batt_ok;
+#endif
+        st->sensors_ready_ms = complete ? sample_ms : 0;
+        if (sample_ms - s_hist_last_ms >= 5000U) {
+            s_hist_last_ms = sample_ms;
+            app_state_push_sample(main_ok, batt_ok, plausible);
+        }
 
         char tbuf[16], bbuf[16];
         if (st->temp_ok) snprintf(tbuf, sizeof(tbuf), "%.2f℃", st->temp_c);

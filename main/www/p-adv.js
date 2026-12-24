@@ -30,7 +30,7 @@
           <div class="section-title" style="margin-top:0"><h2>高风险操作</h2><span>请先阅读并同意</span></div>
           <p class="hint" style="color:var(--danger);line-height:1.75">
             <strong>高级参数不是普通用户功能。</strong><br><br>
-            修改温度上限、反转采样方向、允许充电时加热、改变电压保护阈值、调整采样精度，可能导致电池过热、热失控、器件损坏、保护逻辑失效，甚至引发烫伤、火灾或其他安全风险。<br><br>
+            修改温度上限、反转采样方向、异常灯光提示、允许充电时加热、改变电压保护阈值、调整采样精度，可能导致电池过热、热失控、器件损坏、保护逻辑失效，甚至引发烫伤、火灾或其他安全风险。<br><br>
             未完成热测试、电气测试、电池测试和保护验证前，不要让设备无人看管运行。不要长期使用 55℃ 上限，也不要在未验证的情况下边充边放。<br><br>
             因修改高级参数造成的设备损坏、电池损坏、人身伤害或财产损失，由使用者自行承担。普通用户请保持默认设置并退出。
           </p>
@@ -97,6 +97,25 @@
           <p class="hint">直驱只在已开启加热、温度未达到目标、正在充电时生效；温度达到目标后停止直驱，恢复普通充电。不是硬件旁路。</p>
         </div>
 
+      </section>
+      <section class="card adv-panel">
+        <div class="section-title"><h2>异常灯光警示</h2><span>默认开启</span></div>
+        <div class="row">
+          <label class="label" for="advFaultFlash">异常时使用闪光灯</label>
+          <label class="switch">
+            <input type="checkbox" id="advFaultFlash" ${c.fault_flash_enabled === false ? '' : 'checked'}>
+            <span class="switch-track"><span class="switch-thumb"></span></span>
+          </label>
+        </div>
+        <div class="field">
+          <label for="advFlashMode">警示模式</label>
+          <select class="input" id="advFlashMode">
+            <option value="0" ${Number(c.flash_indicator_mode ?? 1) === 0 ? 'selected' : ''}>交替闪烁（单灯按交替节奏）</option>
+            <option value="1" ${Number(c.flash_indicator_mode ?? 1) === 1 ? 'selected' : ''}>同步闪烁（亮 / 灭）</option>
+            <option value="2" ${Number(c.flash_indicator_mode ?? 1) === 2 ? 'selected' : ''}>呼吸闪烁（渐亮 / 渐暗）</option>
+          </select>
+        </div>
+        <p class="hint">故障持续约 300 ms、传感器警告持续约 3 秒后开始提示。低电压暂停期间不自动闪灯，手动照明仍可使用。当前硬件只有一个照明输出，交替模式表现为交替节奏。</p>
       </section>
       <section class="card adv-panel">
         <div class="section-title"><h2>采样与调试</h2></div>
@@ -170,6 +189,8 @@
         if (!confirm('恢复高级设置默认值？温度上限、电池加热上限、主控温度上限、边充边用、电压阈值、Wi-Fi 发射功率、电流采样方向、采样等级和调试模式都会恢复默认。')) return;
         const payload = {
           current_reversed: false,
+          fault_flash_enabled: true,
+          flash_indicator_mode: 1,
           overvoltage_mv: 8500,
           wifi_tx_dbm: 20,
           max_temp: 45,
@@ -204,6 +225,8 @@
         const chargeDisabled = !!($('#advChargeDisable') && $('#advChargeDisable').checked);
         const payload = {
           current_reversed: $('#advCurrentReversed').value === '1',
+          fault_flash_enabled: !!$('#advFaultFlash').checked,
+          flash_indicator_mode: Number($('#advFlashMode').value),
           wifi_tx_dbm: Number($('#advWifiTx').value),
           overvoltage_mv: Number($('#advOvervoltage').value),
           max_temp: Number($('#advMaxTemp').value),

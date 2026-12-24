@@ -24,6 +24,7 @@ bool wifi_mgr_connect(const char *ssid, const char *pass);
 void wifi_mgr_forget(void);
 bool wifi_mgr_forget_ssid(const char *ssid);
 void wifi_mgr_factory_reset_keep_wifi(void);
+/* 返回发现数量，负值表示低电暂停、未就绪、忙或扫描失败。 */
 int wifi_mgr_scan(char *out, size_t len);
 int wifi_mgr_profiles(char ssids[][33], int max);
 void wifi_mgr_idle_off(void);

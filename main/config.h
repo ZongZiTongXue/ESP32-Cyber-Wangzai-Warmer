@@ -21,6 +21,11 @@ static inline bool wifi_tx_dbm_valid(int dbm)
 
 typedef struct {
     char device_name[33];
+    char screen_title[65];    /* 空白跟随设备名称 */
+    char boot_line1[65];
+    char boot_line2[65];
+    bool auto_heat;           /* 仅冷上电，在首轮联锁后尝试一次 */
+    bool simple_temp;         /* 主界面短按 ±1℃ */
 
     float setpoint_c;
     uint8_t mode;            /* ctrl_mode_t */
@@ -74,6 +79,8 @@ typedef struct {
     bool flash_on;
     uint8_t flash_bright;
     bool flash_sos;
+    bool fault_flash_enabled; /* 异常自动灯光警示，默认开启 */
+    uint8_t flash_indicator_mode; /* 0 交替节奏，1 同步，2 呼吸 */
 } config_t;
 
 void config_init(void);

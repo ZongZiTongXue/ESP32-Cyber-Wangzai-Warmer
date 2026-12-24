@@ -23,6 +23,7 @@ const PAGE_MODULES = {
   thermal: 'p-thermal',
   network: 'p-network',
   settings: 'p-settings',
+  simple: 'p-settings',
   advanced: 'p-adv',
 };
 const pageModules = {};
@@ -402,109 +403,45 @@ function setChartWindow(w) {
 function drawChart() {
   const c = $('#chart');
   if (!c) return;
-  const w = c.clientWidth || 300;
-  const h = c.clientHeight || 140;
+  const w = c.clientWidth || 300, h = c.clientHeight || 140;
   const dpr = window.devicePixelRatio || 1;
-  c.width = Math.max(1, Math.round(w * dpr));
-  c.height = Math.max(1, Math.round(h * dpr));
-  const ctx = c.getContext('2d');
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.clearRect(0, 0, w, h);
-
+  c.width = Math.max(1, Math.round(w * dpr)); c.height = Math.max(1, Math.round(h * dpr));
+  const ctx = c.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, w, h);
   const style = getComputedStyle(document.documentElement);
   const line = style.getPropertyValue('--line').trim() || '#e8e2da';
   const accent = style.getPropertyValue('--accent').trim() || '#d9643a';
+  const powerColor = style.getPropertyValue('--gold').trim() || '#dd9f3d';
   const muted = style.getPropertyValue('--muted').trim() || '#7a736c';
-
-  const WINDOW = chartWindow;      /* 10 分钟 / 30 分钟 */
-  const padL = 36, padR = 8, padT = 8, padB = 18;
-  const plotW = Math.max(1, w - padL - padR);
-  const plotH = Math.max(1, h - padT - padB);
-  const xOf = (age) => padL + plotW * (1 - Math.max(0, Math.min(WINDOW, age)) / WINDOW);
-
-  ctx.font = '10px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-  ctx.textBaseline = 'middle';
-
-  /* 横轴刻度：10 分钟窗 3 个刻度，30 分钟窗 4 个刻度，最右是“现在” */
+  const WINDOW = chartWindow, padL = 38, padR = 38, padT = 18, padB = 18;
+  const plotW = Math.max(1, w - padL - padR), plotH = Math.max(1, h - padT - padB);
+  const xOf = age => padL + plotW * (1 - Math.max(0, Math.min(WINDOW, age)) / WINDOW);
+  ctx.font = '10px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif'; ctx.textBaseline = 'middle';
   const tickAges = WINDOW <= 720 ? [600, 300, 0] : [1800, 1200, 600, 0];
-  const ticks = tickAges.map((a) => [a, a === 0 ? '现在' : '-' + Math.round(a / 60) + 'm']);
-  ctx.strokeStyle = line;
-  ctx.lineWidth = 1;
-  ctx.fillStyle = muted;
-  for (const [age, label] of ticks) {
-    const x = Math.round(xOf(age)) + 0.5;
-    ctx.beginPath();
-    ctx.moveTo(x, padT);
-    ctx.lineTo(x, padT + plotH);
-    ctx.stroke();
-    const leftmost = age >= WINDOW;
-    ctx.textAlign = label === '现在' ? 'right' : (leftmost ? 'left' : 'center');
-    ctx.fillText(label, label === '现在' ? Math.min(x, padL + plotW) : (leftmost ? x + 1 : x), padT + plotH + 10);
+  ctx.strokeStyle = line; ctx.lineWidth = 1; ctx.fillStyle = muted;
+  for (const age of tickAges) {
+    const x = Math.round(xOf(age)) + 0.5, label = age === 0 ? '现在' : '-' + Math.round(age / 60) + 'm';
+    ctx.beginPath(); ctx.moveTo(x, padT); ctx.lineTo(x, padT + plotH); ctx.stroke();
+    ctx.textAlign = age === 0 ? 'right' : (age >= WINDOW ? 'left' : 'center'); ctx.fillText(label, age === 0 ? Math.min(x, padL + plotW) : (age >= WINDOW ? x + 1 : x), padT + plotH + 10);
   }
-
-  /* 数据点：[秒前, 温度] */
-  const pts = (hist || []).filter((p) => Array.isArray(p) && Number.isFinite(Number(p[1])))
-    .map((p) => ({ age: Math.max(0, Number(p[0]) || 0), v: Number(p[1]) }))
-    .filter((p) => p.age <= WINDOW)
-    .sort((a, b) => b.age - a.age);
-  if (S && S.temp_ok && Number.isFinite(Number(S.temp))) pts.push({ age: 0, v: Number(S.temp) });
-
-  if (!pts.length) {
-    ctx.fillStyle = muted;
-    ctx.textAlign = 'center';
-    ctx.font = '12px -apple-system, sans-serif';
-    ctx.fillText('还没有采样数据', padL + plotW / 2, padT + plotH / 2);
-    ctx.textAlign = 'left';
-    return;
-  }
-
-  const vals = pts.map((p) => p.v);
-  let min = Math.min(...vals);
-  let max = Math.max(...vals);
-  if (max - min < 1) { const mid = (max + min) / 2; min = mid - 0.5; max = mid + 0.5; }
-  min = Math.floor((min - 0.3) * 2) / 2;
-  max = Math.ceil((max + 0.3) * 2) / 2;
-  const span = Math.max(0.5, max - min);
-  const yOf = (v) => padT + plotH - ((v - min) / span) * plotH;
-
-  /* 纵轴：3 条网格 + 温度标签 */
-  ctx.strokeStyle = line;
-  ctx.fillStyle = muted;
-  ctx.textAlign = 'right';
-  for (let i = 0; i < 3; i++) {
-    const v = min + (span * i) / 2;
-    const y = Math.round(yOf(v)) + 0.5;
-    ctx.beginPath();
-    ctx.moveTo(padL, y);
-    ctx.lineTo(padL + plotW, y);
-    ctx.stroke();
-    ctx.fillText(v.toFixed(1), padL - 5, y);
-  }
-  ctx.textAlign = 'left';
-
-  /* 曲线（采样中断超过 1 分钟就断开，不画假线段） */
-  ctx.strokeStyle = accent;
-  ctx.lineWidth = 2;
-  ctx.lineJoin = 'round';
-  ctx.beginPath();
-  let prev = null;
-  for (const p of pts) {
-    const x = xOf(p.age);
-    const y = yOf(p.v);
-    if (!prev || Math.abs(prev.age - p.age) > 60) ctx.moveTo(x, y);
-    else ctx.lineTo(x, y);
-    prev = p;
-  }
-  ctx.stroke();
-
-  /* 当前点画个实心点，末端不会悬空 */
-  const live = pts.find((p) => p.age === 0);
-  if (live) {
-    ctx.beginPath();
-    ctx.arc(xOf(0), yOf(live.v), 2.5, 0, Math.PI * 2);
-    ctx.fillStyle = accent;
-    ctx.fill();
-  }
+  const pts = (hist || []).filter(p => Array.isArray(p) && Number.isFinite(Number(p[0])))
+    .map(p => ({ age: Math.max(0, Number(p[0]) || 0), temp: Number(p[1]), power: Number(p[2]) }))
+    .filter(p => p.age <= WINDOW).sort((a, b) => b.age - a.age);
+  if (S && S.temp_ok && Number.isFinite(Number(S.temp))) pts.push({ age: 0, temp: Number(S.temp), power: Number(S.power) });
+  const tempPts = pts.filter(p => Number.isFinite(p.temp));
+  const powerPts = pts.filter(p => Number.isFinite(p.power));
+  if (!tempPts.length && !powerPts.length) { ctx.fillStyle = muted; ctx.textAlign = 'center'; ctx.fillText('还没有采样数据', padL + plotW / 2, padT + plotH / 2); return; }
+  let tmin = tempPts.length ? Math.min(...tempPts.map(p => p.temp)) : 0, tmax = tempPts.length ? Math.max(...tempPts.map(p => p.temp)) : 1;
+  if (tmax - tmin < 1) { const mid = (tmax + tmin) / 2; tmin = mid - 0.5; tmax = mid + 0.5; }
+  tmin = Math.floor((tmin - 0.3) * 2) / 2; tmax = Math.ceil((tmax + 0.3) * 2) / 2;
+  const tspan = Math.max(0.5, tmax - tmin), pmax = Math.max(1, powerPts.length ? Math.max(...powerPts.map(p => Math.abs(p.power))) : 1);
+  const pspan = Math.max(1, Math.ceil(pmax * 1.15 * 2) / 2), yTemp = v => padT + plotH - ((v - tmin) / tspan) * plotH, yPower = v => padT + plotH / 2 - (v / pspan) * (plotH / 2 - 4);
+  ctx.strokeStyle = line; ctx.fillStyle = muted; ctx.textAlign = 'right';
+  for (let i = 0; i < 3; i++) { const v = tmin + tspan * i / 2, y = Math.round(yTemp(v)) + 0.5; ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(padL + plotW, y); ctx.stroke(); ctx.fillText(v.toFixed(1), padL - 5, y); }
+  ctx.textAlign = 'left'; for (let i = -1; i <= 1; i++) { const v = pspan * i, y = Math.round(yPower(v)) + 0.5; if (i === 0) { ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(padL + plotW, y); ctx.stroke(); ctx.setLineDash([]); } ctx.fillText(v.toFixed(0) + 'W', padL + plotW + 5, y); }
+  const drawLine = (field, yFn, color) => { ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.lineJoin = 'round'; ctx.beginPath(); let prev = null; for (const p of pts) { const v = p[field]; if (!Number.isFinite(v)) { prev = null; continue; } const x = xOf(p.age), y = yFn(v); if (!prev || Math.abs(prev.age - p.age) > 60) ctx.moveTo(x, y); else ctx.lineTo(x, y); prev = p; } ctx.stroke(); };
+  drawLine('temp', yTemp, accent); drawLine('power', yPower, powerColor);
+  ctx.font = '10px -apple-system, sans-serif'; ctx.textAlign = 'left'; ctx.fillStyle = accent; ctx.fillText('温度', padL, 9); ctx.fillStyle = powerColor; ctx.fillText('功率', padL + 38, 9);
+  const live = pts.find(p => p.age === 0); if (live) { if (Number.isFinite(live.temp)) { ctx.beginPath(); ctx.arc(xOf(0), yTemp(live.temp), 2.5, 0, Math.PI * 2); ctx.fillStyle = accent; ctx.fill(); } if (Number.isFinite(live.power)) { ctx.beginPath(); ctx.arc(xOf(0), yPower(live.power), 2.5, 0, Math.PI * 2); ctx.fillStyle = powerColor; ctx.fill(); } }
 }
 
 function modeName(m) {
@@ -564,27 +501,27 @@ async function setFlashBrightness(value) {
 
 function updateTabs() {
   document.querySelectorAll('#tabbar a').forEach((a) => {
-    a.classList.toggle('active', a.dataset.tab === route);
+    a.classList.toggle('active', a.dataset.tab === (['simple', 'advanced'].includes(route) ? 'settings' : route));
   });
 }
 
 function loadPage(name) {
   const mod = PAGE_MODULES[name];
   if (!mod) return Promise.resolve();
-  if (!pageModules[name]) {
-    pageModules[name] = new Promise((resolve, reject) => {
+  if (!pageModules[mod]) {
+    pageModules[mod] = new Promise((resolve, reject) => {
       const s = document.createElement('script');
       s.src = assetBase + mod + '.js';
       s.async = true;
       s.onload = () => resolve();
       s.onerror = () => {
-        delete pageModules[name];
+        delete pageModules[mod];
         reject(new Error(mod));
       };
       document.head.appendChild(s);
     });
   }
-  return pageModules[name];
+  return pageModules[mod];
 }
 
 async function render() {
@@ -617,7 +554,7 @@ async function render() {
 function routeFromHash() {
   const parts = location.hash.replace(/^#\/?/, '').split('/');
   const h = parts[0] || 'home';
-  route = ['home', 'thermal', 'network', 'settings', 'advanced'].includes(h) ? h : 'home';
+  route = ['home', 'thermal', 'network', 'settings', 'simple', 'advanced'].includes(h) ? h : 'home';
   if (route === 'network' && ['wifi', 'cloud', 'hotspot'].includes(parts[1])) {
     netTab = parts[1];
   }

@@ -28,6 +28,8 @@ static void set_defaults(void)
 {
     memset(&s_cfg, 0, sizeof(s_cfg));
     strlcpy(s_cfg.device_name, "旺仔智能暖手罐 Pro", sizeof(s_cfg.device_name));
+    strlcpy(s_cfg.boot_line1, "暖意正在路上", sizeof(s_cfg.boot_line1));
+    strlcpy(s_cfg.boot_line2, "准备好暖和了吗", sizeof(s_cfg.boot_line2));
     s_cfg.setpoint_c = 40.0f;
     s_cfg.mode = 2;          /* 出厂默认智控 */
     s_cfg.hysteresis_c = 0.5f;
@@ -71,6 +73,8 @@ static void set_defaults(void)
     s_cfg.flash_on = false;
     s_cfg.flash_bright = 60;
     s_cfg.flash_sos = false;
+    s_cfg.fault_flash_enabled = true;
+    s_cfg.flash_indicator_mode = 1;
 #ifdef CONFIG_WANGZAI_API_KEY
     strlcpy(s_cfg.api_key, CONFIG_WANGZAI_API_KEY, sizeof(s_cfg.api_key));
 #endif
@@ -130,6 +134,7 @@ static void normalize_limits(void)
     if (s_cfg.flash_bright > 150) {
         s_cfg.flash_bright = 150;
     }
+    if (s_cfg.flash_indicator_mode > 2) s_cfg.flash_indicator_mode = 1;
     if (s_cfg.low_stop_mv < MIN_SHUTDOWN_MV || s_cfg.low_stop_mv > 7500) s_cfg.low_stop_mv = 6300;
     if (s_cfg.low_lock_mv < MIN_SHUTDOWN_MV || s_cfg.low_lock_mv > 7500) s_cfg.low_lock_mv = 6100;
     if (s_cfg.shutdown_mv < MIN_SHUTDOWN_MV || s_cfg.shutdown_mv > 7000) s_cfg.shutdown_mv = MIN_SHUTDOWN_MV;
@@ -175,7 +180,16 @@ void config_load(void)
     size_t len = sizeof(s_cfg.device_name);
     nvs_get_str(h, "device_name", s_cfg.device_name, &len);
 
+    /* 缺少新键时保留出厂文案，已保存的空白行要保留。 */
+    len = sizeof(s_cfg.screen_title);
+    nvs_get_str(h, "screen_title", s_cfg.screen_title, &len);
+    len = sizeof(s_cfg.boot_line1);
+    nvs_get_str(h, "boot_line1", s_cfg.boot_line1, &len);
+    len = sizeof(s_cfg.boot_line2);
+    nvs_get_str(h, "boot_line2", s_cfg.boot_line2, &len);
     int32_t v;
+    if (nvs_get_i32(h, "auto_heat", &v) == ESP_OK) s_cfg.auto_heat = (v == 1);
+    if (nvs_get_i32(h, "simple_temp", &v) == ESP_OK) s_cfg.simple_temp = (v == 1);
     if (nvs_get_i32(h, "setpoint", &v) == ESP_OK) s_cfg.setpoint_c = (float)v / 10.0f;
     if (nvs_get_i32(h, "mode", &v) == ESP_OK) s_cfg.mode = (uint8_t)v;
     if (nvs_get_i32(h, "hyst_x10", &v) == ESP_OK) s_cfg.hysteresis_c = (float)v / 10.0f;
@@ -225,6 +239,8 @@ void config_load(void)
     if (nvs_get_i32(h, "flash_on", &v) == ESP_OK) s_cfg.flash_on = (v != 0);
     if (nvs_get_i32(h, "flash_br", &v) == ESP_OK) s_cfg.flash_bright = (uint8_t)v;
     if (nvs_get_i32(h, "flash_sos", &v) == ESP_OK) s_cfg.flash_sos = (v != 0);
+    if (nvs_get_i32(h, "fault_flash", &v) == ESP_OK) s_cfg.fault_flash_enabled = (v != 0);
+    if (nvs_get_i32(h, "flash_mode", &v) == ESP_OK) s_cfg.flash_indicator_mode = (uint8_t)v;
 
     load_str(h, "ssid", s_cfg.ssid, sizeof(s_cfg.ssid));
     load_str(h, "pass", s_cfg.pass, sizeof(s_cfg.pass));
@@ -265,6 +281,11 @@ void config_save(void)
     }
 
     nvs_set_str(h, "device_name", s_cfg.device_name);
+    nvs_set_str(h, "screen_title", s_cfg.screen_title);
+    nvs_set_str(h, "boot_line1", s_cfg.boot_line1);
+    nvs_set_str(h, "boot_line2", s_cfg.boot_line2);
+    nvs_set_i32(h, "auto_heat", s_cfg.auto_heat ? 1 : 0);
+    nvs_set_i32(h, "simple_temp", s_cfg.simple_temp ? 1 : 0);
     nvs_set_i32(h, "setpoint", (int32_t)(s_cfg.setpoint_c * 10.0f));
     nvs_set_i32(h, "mode", s_cfg.mode);
     nvs_set_i32(h, "hyst_x10", (int32_t)(s_cfg.hysteresis_c * 10.0f));
@@ -313,6 +334,8 @@ void config_save(void)
     nvs_set_i32(h, "flash_on", s_cfg.flash_on ? 1 : 0);
     nvs_set_i32(h, "flash_br", s_cfg.flash_bright);
     nvs_set_i32(h, "flash_sos", s_cfg.flash_sos ? 1 : 0);
+    nvs_set_i32(h, "fault_flash", s_cfg.fault_flash_enabled ? 1 : 0);
+    nvs_set_i32(h, "flash_mode", s_cfg.flash_indicator_mode);
 
     err = nvs_commit(h);
     if (err != ESP_OK) ESP_LOGW(TAG, "配置提交失败：%s", esp_err_to_name(err));

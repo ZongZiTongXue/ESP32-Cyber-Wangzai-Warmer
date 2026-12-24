@@ -9,6 +9,8 @@ extern "C" {
 #endif
 
 void ui_init(i2c_master_bus_handle_t bus);
+bool ui_boot_frame(uint32_t elapsed_ms);
+#define UI_BOOT_MS 1950U
 void ui_task_start(void);
 void ui_toast(const char *text);
 void ui_notice(const char *text);

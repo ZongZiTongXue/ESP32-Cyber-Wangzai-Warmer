@@ -11,6 +11,7 @@
 #include "power.h"
 #include "power_policy.h"
 #include "flashlight.h"
+#include "wifi_mgr.h"
 #include "fault_log.h"
 #include "esp_timer.h"
 #include "esp_log.h"
@@ -213,9 +214,26 @@ static void set_fault_once(const char *text)
     }
 }
 
+/* 仅允许开机首轮请求。联锁不满足时不排队，恢复后也不会自行补热。 */
+static bool boot_heat_allowed(const app_state_t *st, const config_t *cfg, uint32_t now)
+{
+    if (!cfg->auto_heat || cfg->debug_mode || !heater_is_ready() || st->fault[0] ||
+        st->battery_shutdown || st->network_paused || st->battery_low || st->battery_critical ||
+        st->heater_on || st->reserve_active || !st->sensors_ready_ms ||
+        now - st->sensors_ready_ms > 1500U || !st->ina_ok || now - st->ina_ms > 1500U ||
+        st->sample_reversed != cfg->current_reversed || st->current_a > 0.8f ||
+        (!cfg->allow_charge_heat && (st->charging || st->current_a < -0.05f)) ||
+        !st->temp_ok || st->temp_c >= HEATER_MAX_TEMP || cfg->setpoint_c > HEATER_MAX_TEMP ||
+        !st->chip_temp_ok || st->chip_temp_c >= cfg->chip_max_c) return false;
+#if CONFIG_WANGZAI_BATT_TEMP
+    if (!st->batt_temp_ok || st->batt_temp_c >= cfg->batt_max_c) return false;
+#endif
+    return true;
+}
+
 static void control_task(void *arg)
 {
-    (void)arg;
+    bool boot_request = arg != NULL;
     s_last_ms = now_ms();
 
     while (1) {
@@ -255,6 +273,8 @@ static void control_task(void *arg)
         }
         st->network_paused = pause_network(st->network_paused, valid_voltage, voltage,
                                            BATT_EMPTY_MV, cfg, now, &s_network_recovery_ms);
+        /* 低压保护进入后立即停止 Wi-Fi、网页后台和云端，恢复后再按原配置重连。 */
+        wifi_mgr_service_power();
         if (reversed != s_last_reversed) {
             /* 方向变更前的充放电判定和估算历史不能用于新方向。 */
             s_last_reversed = reversed;
@@ -474,6 +494,19 @@ static void control_task(void *arg)
         }
         bool blocked = s_overvoltage || st->fault[0] != '\0';
         bool measurement_ready = reversed == cfg->current_reversed;
+        if (boot_request) {
+            boot_request = false;
+            if (!blocked && !below_stop && measurement_ready && boot_heat_allowed(st, cfg, now)) {
+                st->timer_active = cfg->timer_min > 0;
+                if (st->timer_active) st->timer_end_ms = now + (uint32_t)cfg->timer_min * 60000U;
+                st->heater_on = true;
+                ui_toast("开机自动加热");
+                ESP_LOGI(TAG, "开机自动加热，目标 %.1f℃", cfg->setpoint_c);
+            } else {
+                ui_toast("已跳过自动加热");
+                ESP_LOGW(TAG, "开机条件不满足，已跳过自动加热");
+            }
+        }
         bool want = st->heater_on && !blocked && !below_stop && measurement_ready;
 
         /* 预约加热：到点重新检查全部联锁，不强制启动。 */
@@ -1137,9 +1170,9 @@ static void control_task(void *arg)
     }
 }
 
-void control_start(void)
+void control_start(bool auto_heat)
 {
-    xTaskCreate(control_task, "control", 4096, NULL, 7, NULL);
+    xTaskCreate(control_task, "control", 4096, auto_heat ? config_get() : NULL, 7, NULL);
 }
 
 
